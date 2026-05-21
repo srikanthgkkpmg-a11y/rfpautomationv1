@@ -6,7 +6,7 @@ RUN rm -rf node_modules package-lock.json
 RUN npm install
 
 # This makes your frontend call the backend directly
-ENV VITE_API_BASE_URL=https://backend-api-127510819679.europe-west1.run.app/api
+ENV VITE_API_BASE_URL=https://backend-api-127510819679.us-central1.run.app/api
 RUN npm run build
 
 FROM nginx:alpine

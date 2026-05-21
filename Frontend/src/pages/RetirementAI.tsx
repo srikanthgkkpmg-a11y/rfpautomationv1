@@ -1,6 +1,6 @@
-import React, { useState, useRef, useEffect } from "react";
-import { Send, ExternalLink, Loader2, Sparkles } from "lucide-react";
-import ReactMarkdown from "react-markdown";
+import React, { useState, useRef, useEffect } from 'react';
+import { Send, ExternalLink, Loader2 } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
 
 interface Source {
   title: string;
@@ -17,12 +17,12 @@ export const RetirementAI: React.FC = () => {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to bottom of chat history when new messages arrive
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    if (messagesRef.current) {
+      messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
     }
   }, [messages, isLoading]);
 
@@ -44,7 +44,7 @@ export const RetirementAI: React.FC = () => {
       if (!response.ok) throw new Error("Knowledge base request failed");
 
       const data = await response.json();
-      
+
       setMessages((prev) => [...prev, {
         role: "assistant",
         content: data.answer,
@@ -63,7 +63,7 @@ export const RetirementAI: React.FC = () => {
 
   return (
     <div className="ai-page-shell">
-      <main className="chat-container">
+      <div className="chat-container">
         <header className="chat-header">
           <div>
             <h1>Retirement AI</h1>
@@ -72,7 +72,7 @@ export const RetirementAI: React.FC = () => {
         </header>
 
         <section className="chat-panel">
-          <div ref={scrollRef} className="messages">
+          <div ref={messagesRef} className="messages">
             {messages.length === 0 && (
               <div className="message-row assistant">
                 <div className="message-bubble">
@@ -91,20 +91,20 @@ export const RetirementAI: React.FC = () => {
                       {message.content}
                     </ReactMarkdown>
                   </div>
-                  
+
                   {message.sources && message.sources.length > 0 && (
-                    <div className="mt-4 pt-3 border-t border-gray-700/50 flex flex-col gap-2">
-                      <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Cited Sources</span>
-                      <div className="flex flex-wrap gap-2">
+                    <div className="sources-container">
+                      <span className="source-label">Cited Sources</span>
+                      <div className="source-grid">
                         {message.sources.map((source, idx) => (
                           <a 
                             key={idx}
                             href={source.uri}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-white/5 border border-white/10 rounded-md text-[11px] text-gray-300 hover:bg-white/10 transition-colors"
+                            className="source-pill"
                           >
-                            {source.title} <ExternalLink size={10} />
+                            {source.title} <ExternalLink size={11} />
                           </a>
                         ))}
                       </div>
@@ -136,25 +136,30 @@ export const RetirementAI: React.FC = () => {
             </button>
           </div>
         </section>
-      </main>
+      </div>
 
       <style>{`
         .ai-page-shell {
           display: flex;
-          height: 100vh;
-          background: #03172f;
-          color: #ffffff;
+          flex-direction: column;
+          height: calc(100vh - 130px);
+          background: #ffffff;
+          color: #111827;
           font-family: Inter, system-ui, sans-serif;
+          overflow-y: auto;
+          box-sizing: border-box;
         }
 
         .chat-container {
-          flex: 1;
-          padding: 28px 36px 24px;
           display: flex;
           flex-direction: column;
-          gap: 18px;
-          overflow: hidden;
+          width: 100%;
+          max-width: 940px;
+          margin: 0 auto;
+          padding: 20px;
           min-height: 0;
+          flex-grow: 1;
+          gap: 18px;
         }
 
         .chat-header {
@@ -168,12 +173,12 @@ export const RetirementAI: React.FC = () => {
           margin: 0;
           font-size: clamp(2rem, 2.5vw, 2.4rem);
           letter-spacing: -0.03em;
-          color: #ffffff;
+          color: #111827;
         }
 
         .subtitle {
           margin: 4px 0 0;
-          color: #cbd5e1;
+          color: #111827;
           line-height: 1.5;
           font-size: 0.95rem;
         }
@@ -227,27 +232,69 @@ export const RetirementAI: React.FC = () => {
         }
 
         .chat-panel {
-          flex: 1;
-          background: #041a33;
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
+          box-shadow: 0 12px 40px rgba(15, 23, 42, 0.08);
           border-radius: 24px;
           display: flex;
           flex-direction: column;
-          gap: 20px;
-          overflow: hidden;
+          gap: 0;
+          flex-grow: 1;
           min-height: 0;
         }
 
         .messages {
-          flex: 1;
           display: flex;
           flex-direction: column;
           gap: 18px;
-          overflow-y: auto;
-          padding: 24px 24px 0;
+          flex-grow: 1;
+          padding: 20px;
           scroll-behavior: smooth;
           min-height: 0;
-          scrollbar-width: thin;
-          scrollbar-color: rgba(255,255,255,0.14) transparent;
+        }
+
+        .sources-container {
+          margin-top: 16px;
+          padding-top: 12px;
+          border-top: 1px solid rgba(255, 255, 255, 0.1);
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+
+        .source-label {
+          font-size: 10px;
+          font-weight: 700;
+          color: rgba(255, 255, 255, 0.4);
+          text-transform: uppercase;
+          letter-spacing: 0.12em;
+        }
+
+        .source-grid {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        .source-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 14px;
+          background: rgba(255, 255, 255, 0.08);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          border-radius: 99px;
+          font-size: 11px;
+          color: #ffffff !important;
+          text-decoration: none;
+          transition: all 0.2s ease;
+        }
+
+        .source-pill:hover {
+          background: rgba(255, 255, 255, 0.2);
+          border-color: rgba(255, 255, 255, 0.4);
+          transform: translateY(-1.5px);
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
         }
 
         .message-row {
@@ -284,7 +331,7 @@ export const RetirementAI: React.FC = () => {
 
         .message-bubble,
         .message-bubble * {
-          color: inherit !important;
+          color: #ffffff !important;
         }
 
         .markdown-content {
@@ -338,34 +385,38 @@ export const RetirementAI: React.FC = () => {
 
         .chat-input-row {
           position: relative;
-          display: block;
-          padding-top: 12px;
+          padding: 16px 20px;
+          background: #ffffff;
+          border-top: 1px solid #e2e8f0;
+          border-bottom-left-radius: 24px;
+          border-bottom-right-radius: 24px;
+          flex-shrink: 0;
         }
 
         .chat-input-row input {
           width: 100%;
-          border: 1px solid rgba(255,255,255,0.14);
+          border: 1px solid #d1d5db;
           border-radius: 24px;
           padding: 18px 72px 18px 20px;
           font-size: 1rem;
-          background: #062843;
-          color: #ffffff;
+          background: #ffffff;
+          color: #111827;
           outline: none;
         }
 
         .chat-input-row input:focus {
-          background: #0b3959;
-          border-color: #4f8ae8;
+          background: #ffffff;
+          border-color: #2563eb;
         }
 
         .chat-input-row input::placeholder {
-          color: rgba(255,255,255,0.55);
+          color: #6b7280;
         }
 
         .chat-input-row button {
           position: absolute;
-          right: 5px;
-          top: 58%;
+          right: 32px;
+          top: 50%;
           transform: translateY(-50%);
           border: none;
           border-radius: 50%;
