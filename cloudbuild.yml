@@ -1,4 +1,3 @@
-# Add this at the top of your cloudbuild.yml
 options:
   logging: CLOUD_LOGGING_ONLY
 
@@ -36,19 +35,22 @@ steps:
       - '--allow-unauthenticated'
       - '--port'
       - '8080'
+    id: 'deploy-backend'
   
-  # Deploy Frontend
+  # Deploy Frontend with Backend URL
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: bash
     args:
       - '-c'
       - |
-        BACKEND_URL=$(gcloud run services describe backend-service --region us-central1 --format 'value(status.url)')
+        export BACKEND_URL=$$(gcloud run services describe backend-service --region us-central1 --format 'value(status.url)')
+        echo "Backend URL: $$BACKEND_URL"
         gcloud run deploy frontend-service \
           --image gcr.io/$PROJECT_ID/frontend:$COMMIT_SHA \
           --region us-central1 \
           --allow-unauthenticated \
           --port 80 \
-          --set-env-vars REACT_APP_BACKEND_URL=$BACKEND_URL
+          --set-env-vars REACT_APP_BACKEND_URL=$$BACKEND_URL
+    waitFor: ['deploy-backend']
 
 timeout: '1200s'
