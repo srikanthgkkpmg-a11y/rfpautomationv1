@@ -1,3 +1,7 @@
+# Add this at the top of your cloudbuild.yml
+options:
+  logging: CLOUD_LOGGING_ONLY
+
 steps:
   # Build Backend Service
   - name: 'gcr.io/cloud-builders/docker'
