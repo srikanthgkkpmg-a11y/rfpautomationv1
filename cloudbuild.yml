@@ -37,7 +37,7 @@ steps:
       - '8080'
     id: 'deploy-backend'
   
-  # Deploy Frontend with Backend URL
+  # Deploy Frontend with correct port
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: bash
     args:
@@ -49,7 +49,7 @@ steps:
           --image gcr.io/$PROJECT_ID/frontend:$COMMIT_SHA \
           --region us-central1 \
           --allow-unauthenticated \
-          --port 80 \
+          --port 8080 \
           --set-env-vars REACT_APP_BACKEND_URL=$$BACKEND_URL
     waitFor: ['deploy-backend']
 
