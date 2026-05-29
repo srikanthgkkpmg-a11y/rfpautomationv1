@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { API_BASE } from "../lib/dataApi";
 
 interface DocumentRow {
@@ -92,147 +92,244 @@ export function Documents() {
   }
 
   return (
-    <div style={{ padding: "2rem" }}>
-      <h2 style={{ fontSize: "1.25rem", fontWeight: 600, marginBottom: "0.5rem" }}>
-        Documents
-      </h2>
-      <p style={{ fontSize: "0.875rem", color: "#6b7280", marginBottom: "1.25rem" }}>
-        Plans scanned: <strong>{planCount}</strong> — {filteredRows.length} of {rows.length} record{rows.length !== 1 ? "s" : ""}
-      </p>
+    <div style={styles.pageWrapper}>
+      <header style={styles.topHeader}>
+        <div>
+          <h1 style={styles.title}>Documents</h1>
+          <p style={styles.subtitle}>
+            Plans scanned: <strong>{planCount}</strong> — {filteredRows.length} of {rows.length} record{rows.length !== 1 ? "s" : ""}
+          </p>
+        </div>
+      </header>
 
-      {/* Search bar + type filter */}
-      <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1.25rem" }}>
-        <input
-          type="text"
-          placeholder="Search documents by name..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          style={{
-            flex: "1 1 280px",
-            maxWidth: "480px",
-            padding: "0.5rem 0.75rem",
-            fontSize: "0.875rem",
-            border: "1px solid #d1d5db",
-            borderRadius: "8px",
-            outline: "none",
-            background: "#ffffff",
-            color: "#111827",
-            boxSizing: "border-box",
-          }}
-        />
-        <select
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          style={{
-            padding: "0.5rem 0.75rem",
-            fontSize: "0.875rem",
-            border: "1px solid #d1d5db",
-            borderRadius: "8px",
-            outline: "none",
-            background: "#ffffff",
-            color: typeFilter ? "#111827" : "#6b7280",
-            cursor: "pointer",
-          }}
-        >
-          <option value="">All types</option>
-          {typeOptions.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => {
-            setQuery("");
-            setTypeFilter("");
-          }}
-          style={{
-            padding: "0.5rem 0.75rem",
-            fontSize: "0.875rem",
-            border: "1px solid #d1d5db",
-            borderRadius: "8px",
-            background: "#ffffff",
-            color: "#111827",
-            cursor: "pointer",
-          }}
-        >
-          Clear
-        </button>
-      </div>
-
-      {rows.length === 0 ? (
-        <p style={{ color: "#6b7280" }}>No documents found.</p>
-      ) : filteredRows.length === 0 ? (
-        <p style={{ color: "#6b7280" }}>No documents match "{query}".</p>
-      ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
-            <thead>
-              <tr style={{ background: "#f3f4f6" }}>
-                {COLUMNS.map((col) => (
-                  <th
-                    key={col.key}
-                    style={{
-                      textAlign: "left",
-                      padding: "0.625rem 0.75rem",
-                      fontWeight: 600,
-                      color: "#374151",
-                      borderBottom: "2px solid #e5e7eb",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {col.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {(showAll ? filteredRows : filteredRows.slice(0, 10)).map((row, i) => (
-                <tr
-                  key={`${row.planId}-${row.id ?? i}`}
+      <div style={styles.layout}>
+        <div style={styles.mainArea}>
+          <div style={styles.scrollArea}>
+            <div style={styles.contentContainer}>
+              {/* Search bar + type filter */}
+              <div style={styles.controlsRow}>
+                <input
+                  type="text"
+                  placeholder="Search documents by name..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  style={styles.searchInput}
+                />
+                <select
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value)}
                   style={{
-                    background: i % 2 === 0 ? "#ffffff" : "#f9fafb",
-                    borderBottom: "1px solid #e5e7eb",
+                    ...styles.filterSelect,
+                    color: typeFilter ? "#1e293b" : "#64748b",
                   }}
                 >
-                  {COLUMNS.map((col) => (
-                    <td
-                      key={col.key}
-                      style={{ padding: "0.625rem 0.75rem", color: "#111827", whiteSpace: "nowrap" }}
-                    >
-                      {col.key === "fileUrl" && row.fileUrl ? (
-                        <a href={row.fileUrl} target="_blank" rel="noreferrer" style={{ color: "#2563eb" }}>
-                          View
-                        </a>
-                      ) : (
-                        row[col.key] ?? "—"
-                      )}
-                    </td>
+                  <option value="">All types</option>
+                  {typeOptions.map((t) => (
+                    <option key={t} value={t}>{t}</option>
                   ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setTypeFilter("");
+                  }}
+                  style={styles.clearBtn}
+                >
+                  Clear
+                </button>
+              </div>
+
+              {rows.length === 0 ? (
+                <p style={{ color: "#64748b" }}>No documents found.</p>
+              ) : filteredRows.length === 0 ? (
+                <p style={{ color: "#64748b" }}>No documents match "{query}".</p>
+              ) : (
+                <div style={styles.tableWrapper}>
+                  <table style={styles.table}>
+                    <thead>
+                      <tr style={styles.tableHeader}>
+                        {COLUMNS.map((col) => (
+                          <th key={col.key} style={styles.headerCell}>
+                            {col.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(showAll ? filteredRows : filteredRows.slice(0, 10)).map((row, i) => (
+                        <tr
+                          key={`${row.planId}-${row.id ?? i}`}
+                          style={{
+                            ...styles.tableRow,
+                            background: i % 2 === 0 ? "#ffffff" : "#f9fafb",
+                          }}
+                        >
+                          {COLUMNS.map((col) => (
+                            <td key={col.key} style={styles.tableCell}>
+                              {col.key === "fileUrl" && row.fileUrl ? (
+                                <a href={row.fileUrl} target="_blank" rel="noreferrer" style={styles.viewLink}>
+                                  View
+                                </a>
+                              ) : (
+                                row[col.key] ?? "—"
+                              )}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {filteredRows.length > 10 && (
+                <button
+                  onClick={() => setShowAll((v) => !v)}
+                  style={styles.showMoreBtn}
+                >
+                  {showAll ? "Show less" : `Show ${filteredRows.length - 10} more`}
+                </button>
+              )}
+            </div>
+          </div>
         </div>
-      )}
-      {filteredRows.length > 10 && (
-        <button
-          onClick={() => setShowAll((v) => !v)}
-          style={{
-            marginTop: "12px",
-            display: "block",
-            background: "none",
-            border: "1px solid #e2e8f0",
-            borderRadius: "8px",
-            padding: "8px 20px",
-            fontSize: "0.875rem",
-            color: "#475569",
-            cursor: "pointer",
-            width: "100%",
-          }}
-        >
-          {showAll ? "Show less" : `Show ${filteredRows.length - 10} more`}
-        </button>
-      )}
+      </div>
     </div>
   );
 }
+
+const styles: Record<string, React.CSSProperties> = {
+  pageWrapper: {
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100%',
+    background: '#ffffff',
+    color: '#111827',
+    fontFamily: 'Inter, system-ui, sans-serif',
+    overflow: 'hidden',
+  },
+  topHeader: {
+    padding: '16px 40px',
+    borderBottom: '1px solid #e2e8f0',
+    flexShrink: 0,
+  },
+  title: {
+    fontSize: '24px',
+    fontWeight: 700,
+    margin: 0,
+    color: '#0f172a',
+  },
+  subtitle: {
+    margin: '4px 0 0',
+    fontSize: '14px',
+    color: '#64748b',
+  },
+  layout: {
+    display: 'flex',
+    flexDirection: 'row',
+    flex: 1,
+    minHeight: 0,
+  },
+  mainArea: {
+    display: 'flex',
+    flexDirection: 'column',
+    flex: 1,
+    minHeight: 0,
+  },
+  scrollArea: {
+    flex: 1,
+    overflowY: 'auto',
+    padding: '24px 40px',
+  },
+  contentContainer: {
+    maxWidth: '1200px',
+    margin: '0 auto',
+    width: '100%',
+  },
+  controlsRow: {
+    display: 'flex',
+    gap: '12px',
+    flexWrap: 'wrap',
+    marginBottom: '20px',
+  },
+  searchInput: {
+    flex: '1 1 280px',
+    maxWidth: '480px',
+    padding: '10px 14px',
+    fontSize: '14px',
+    border: '1px solid #d1d5db',
+    borderRadius: '8px',
+    outline: 'none',
+    background: '#ffffff',
+    color: '#1e293b',
+  },
+  filterSelect: {
+    padding: '10px 14px',
+    fontSize: '14px',
+    border: '1px solid #d1d5db',
+    borderRadius: '8px',
+    outline: 'none',
+    background: '#ffffff',
+    cursor: 'pointer',
+  },
+  clearBtn: {
+    padding: '10px 18px',
+    fontSize: '14px',
+    border: '1px solid #d1d5db',
+    borderRadius: '8px',
+    background: '#ffffff',
+    color: '#1e293b',
+    cursor: 'pointer',
+    fontWeight: 500,
+  },
+  tableWrapper: {
+    overflowX: 'auto',
+    background: '#ffffff',
+    border: '1px solid #e5e7eb',
+    borderRadius: '12px',
+    boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+  },
+  table: {
+    width: '100%',
+    borderCollapse: 'collapse',
+    fontSize: '14px',
+  },
+  tableHeader: {
+    background: '#f8fafc',
+    borderBottom: '2px solid #e5e7eb',
+  },
+  headerCell: {
+    textAlign: 'left',
+    padding: '12px 16px',
+    fontWeight: 600,
+    color: '#475569',
+    whiteSpace: 'nowrap',
+  },
+  tableRow: {
+    borderBottom: '1px solid #f1f5f9',
+  },
+  tableCell: {
+    padding: '12px 16px',
+    color: '#1e293b',
+    whiteSpace: 'nowrap',
+  },
+  viewLink: {
+    color: '#2563eb',
+    textDecoration: 'none',
+    fontWeight: 500,
+  },
+  showMoreBtn: {
+    marginTop: '16px',
+    display: 'block',
+    background: '#ffffff',
+    border: '1px solid #e2e8f0',
+    borderRadius: '8px',
+    padding: '10px 20px',
+    fontSize: '14px',
+    color: '#475569',
+    cursor: 'pointer',
+    width: '100%',
+    fontWeight: 500,
+  }
+};

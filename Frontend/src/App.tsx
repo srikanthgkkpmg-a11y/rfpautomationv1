@@ -4,7 +4,6 @@ import { ProtectedRoute } from "./features/auth/ProtectedRoute";
 import { LoginPage } from "./features/auth/LoginPage";
 import { Header } from "./features/layout/Header";
 import { Sidebar } from "./features/layout/Sidebar";
-import { Dashboard } from "./pages/Dashboard";
 import { PlanCheckUp } from "./pages/PlanCheckUp";
 import { PlanHealthTests } from "./pages/PlanHealthTests";
 import { OperationsTests } from "./pages/OperationsTests";
@@ -29,7 +28,7 @@ function ProtectedLayout() {
         <Sidebar />
         <main className="app-content">
           <Routes>
-            <Route index element={<Dashboard />} />
+            <Route index element={<PlanCheckUp />} />
             <Route path="plan-checkup" element={<PlanCheckUp />} />
             <Route path="plan-health-tests" element={<PlanHealthTests />} />
             <Route path="operations-tests" element={<OperationsTests />} />
@@ -68,4 +67,3 @@ export default function App() {
     </BrowserRouter>
   );
 }
-

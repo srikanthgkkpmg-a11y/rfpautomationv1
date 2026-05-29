@@ -1,5 +1,6 @@
 import { useState, type FormEvent, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "./AuthContext";
 
 const DEMO_EMAIL = "test@plannavigator.app";
@@ -20,12 +21,16 @@ function addSavedAccount(email: string) {
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { state, signIn, signUp } = useAuth();
+  const { state, signIn, signUp, switchUser } = useAuth();
   const [email, setEmail] = useState(DEMO_EMAIL);
   const [password, setPassword] = useState(DEMO_PASSWORD);
+  const [showPassword, setShowPassword] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
   const [savedAccounts, setSavedAccounts] = useState<string[]>([]);
   const hasLoggedInAccounts = state.allUsers.length > 0;
+
+  // Combine unique accounts from the active session and persistent storage
+  const allAvailableAccounts = Array.from(new Set([...state.allUsers.map(u => u.email), ...savedAccounts]));
 
   useEffect(() => {
     setSavedAccounts(getSavedAccounts());
@@ -39,9 +44,9 @@ export function LoginPage() {
         await signUp(email, password);
       } else {
         await signIn(email, password);
-        addSavedAccount(email);
       }
-      navigate("/plan-checkup");
+      addSavedAccount(email);
+      navigate("/");
     } catch (error: unknown) {
       const message =
         typeof error === "object" && error !== null && "message" in error
@@ -55,7 +60,27 @@ export function LoginPage() {
     }
   };
 
-  const handleQuickSwitch = (savedEmail: string) => {
+  const handleQuickSwitch = async (savedEmail: string) => {
+    // 1. If the user is already authenticated in the current session (multi-account support)
+    const existingSession = state.allUsers.find(u => u.email === savedEmail);
+    if (existingSession) {
+      switchUser(savedEmail);
+      navigate("/");
+      return;
+    }
+
+    // 2. For the demo account, we can sign in directly using the known password
+    if (savedEmail === DEMO_EMAIL) {
+      try {
+        await signIn(DEMO_EMAIL, DEMO_PASSWORD);
+        navigate("/");
+        return;
+      } catch (err) {
+        console.error("Quick switch demo login failed:", err);
+      }
+    }
+
+    // 3. Fallback: populate the email for manual password entry
     setEmail(savedEmail);
     setPassword("");
     setIsSignUp(false);
@@ -65,15 +90,15 @@ export function LoginPage() {
     <div className="login-shell">
       <div className="login-card">
         <header>
-          <h1>Plan Navigator Login</h1>
+          <h1>Plan Navigator</h1>
           <p>{isSignUp ? "Create a new account" : "Sign in to your account"}</p>
         </header>
 
-        {savedAccounts.length > 0 && !isSignUp && (
+        {allAvailableAccounts.length > 0 && !isSignUp && (
           <div className="saved-accounts">
             <p className="saved-accounts-label">Quick switch:</p>
             <div className="saved-accounts-buttons">
-              {savedAccounts.map((account) => (
+              {allAvailableAccounts.map((account) => (
                 <button
                   key={account}
                   type="button"
@@ -109,13 +134,23 @@ export function LoginPage() {
 
           <label>
             Password
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              autoComplete={isSignUp ? "new-password" : "current-password"}
-            />
+            <div className="password-input-wrapper">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                autoComplete={isSignUp ? "new-password" : "current-password"}
+              />
+              <button
+                type="button"
+                className="password-toggle-btn"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+              </button>
+            </div>
           </label>
 
           {state.error ? <div className="form-error">{state.error}</div> : null}
@@ -140,8 +175,8 @@ export function LoginPage() {
 
         <div className="login-hint">
           <strong>Demo credentials</strong>
-          <p style={{ color: "#9ca3af" }}>Email: {DEMO_EMAIL}</p>
-          <p style={{ color: "#9ca3af" }}>Password: {DEMO_PASSWORD}</p>
+          <p style={{ color: "var(--gray-3)" }}>Email: {DEMO_EMAIL}</p>
+          <p style={{ color: "var(--gray-3)" }}>Password: {DEMO_PASSWORD}</p>
           <p>
             Use these credentials to test the application. Passwords are securely hashed using Passlib (bcrypt) and stored locally.
           </p>
@@ -150,4 +185,3 @@ export function LoginPage() {
     </div>
   );
 }
-

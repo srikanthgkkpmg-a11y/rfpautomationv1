@@ -1,3 +1,5 @@
+import React from 'react';
+
 interface Column {
   name: string;
   type: string;
@@ -358,61 +360,194 @@ export function DataSchema() {
   );
 
   return (
-    <section className="page-shell" style={{ display: "grid", gap: "1rem" }}>
-      <div>
-        <h1 style={{ marginBottom: "0.5rem" }}>Data Schema</h1>
-        <p style={{ margin: 0 }}>
-          Hardcoded reference for tables and columns. {totalTables} tables, {totalColumns} columns across {schema.length} domains.
-        </p>
-      </div>
+    <div style={styles.pageWrapper}>
+      <header style={styles.topHeader}>
+        <div>
+          <h1 style={styles.title}>Data Schema</h1>
+          <p style={styles.subtitle}>
+            Hardcoded reference for tables and columns. {totalTables} tables, {totalColumns} columns across {schema.length} domains.
+          </p>
+        </div>
+      </header>
 
-      {schema.map((domain) => (
-        <section key={domain.domain} style={{ display: "grid", gap: "0.75rem" }}>
-          <h2 style={{ margin: 0 }}>{domain.domain}</h2>
-          {domain.tables.map((table) => (
-            <div key={table.name} style={{ border: "1px solid #e5e7eb", borderRadius: 12, padding: "0.875rem" }}>
-              <h3 style={{ margin: "0 0 0.25rem" }}>{table.name}</h3>
-              <p style={{ margin: "0 0 0.5rem", color: "#6b7280" }}>{table.description}</p>
-              <p style={{ margin: "0 0 0.75rem", fontSize: "0.85rem", color: "#374151" }}>
-                Powered features: {table.poweredFeatures.join(", ")}
-              </p>
+      <div style={styles.layout}>
+        <div style={styles.mainArea}>
+          <div style={styles.scrollArea}>
+            <div style={styles.contentContainer}>
+              {schema.map((domain) => (
+                <section key={domain.domain} style={styles.domainSection}>
+                  <h2 style={styles.domainTitle}>{domain.domain}</h2>
+                  {domain.tables.map((table) => (
+                    <div key={table.name} style={styles.tableCard}>
+                      <h3 style={styles.tableName}>{table.name}</h3>
+                      <p style={styles.tableDescription}>{table.description}</p>
+                      <p style={styles.poweredFeatures}>
+                        Powered features: {table.poweredFeatures.join(", ")}
+                      </p>
 
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.875rem" }}>
-                  <thead>
-                    <tr style={{ background: "#f3f4f6" }}>
-                      <th style={{ textAlign: "left", padding: "0.5rem 0.625rem", borderBottom: "1px solid #e5e7eb" }}>Column</th>
-                      <th style={{ textAlign: "left", padding: "0.5rem 0.625rem", borderBottom: "1px solid #e5e7eb" }}>Type</th>
-                      <th style={{ textAlign: "left", padding: "0.5rem 0.625rem", borderBottom: "1px solid #e5e7eb" }}>Constraints</th>
-                      <th style={{ textAlign: "left", padding: "0.5rem 0.625rem", borderBottom: "1px solid #e5e7eb" }}>Description</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {table.columns.map((col) => {
-                      const constraints = [
-                        col.pk ? "PK" : "",
-                        col.fk ? `FK -> ${col.fk}` : "",
-                        col.nullable ? "nullable" : "",
-                      ]
-                        .filter(Boolean)
-                        .join(", ");
+                      <div style={styles.tableWrapper}>
+                        <table style={styles.table}>
+                          <thead>
+                            <tr style={styles.tableHeaderRow}>
+                              <th style={styles.tableHeaderCell}>Column</th>
+                              <th style={styles.tableHeaderCell}>Type</th>
+                              <th style={styles.tableHeaderCell}>Constraints</th>
+                              <th style={styles.tableHeaderCell}>Description</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {table.columns.map((col) => {
+                              const constraints = [
+                                col.pk ? "PK" : "",
+                                col.fk ? `FK -> ${col.fk}` : "",
+                                col.nullable ? "nullable" : "",
+                              ]
+                                .filter(Boolean)
+                                .join(", ");
 
-                      return (
-                        <tr key={col.name} style={{ borderBottom: "1px solid #e5e7eb" }}>
-                          <td style={{ padding: "0.5rem 0.625rem", fontFamily: "monospace" }}>{col.name}</td>
-                          <td style={{ padding: "0.5rem 0.625rem", fontFamily: "monospace" }}>{col.type}</td>
-                          <td style={{ padding: "0.5rem 0.625rem" }}>{constraints || "-"}</td>
-                          <td style={{ padding: "0.5rem 0.625rem" }}>{col.description}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                              return (
+                                <tr key={col.name} style={styles.tableRow}>
+                                  <td style={styles.columnNameCell}>{col.name}</td>
+                                  <td style={styles.columnTypeCell}>{col.type}</td>
+                                  <td style={styles.tableCell}>{constraints || "-"}</td>
+                                  <td style={styles.tableCell}>{col.description}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ))}
+                </section>
+              ))}
             </div>
-          ))}
-        </section>
-      ))}
-    </section>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
+
+const styles: Record<string, React.CSSProperties> = {
+  pageWrapper: {
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100%',
+    background: '#ffffff',
+    color: '#111827',
+    fontFamily: 'Inter, system-ui, sans-serif',
+    overflow: 'hidden',
+  },
+  topHeader: {
+    padding: '16px 40px',
+    borderBottom: '1px solid #e2e8f0',
+    flexShrink: 0,
+  },
+  title: {
+    fontSize: '24px',
+    fontWeight: 700,
+    margin: 0,
+    color: '#0f172a',
+  },
+  subtitle: {
+    margin: '4px 0 0',
+    fontSize: '14px',
+    color: '#64748b',
+  },
+  layout: {
+    display: 'flex',
+    flexDirection: 'row',
+    flex: 1,
+    minHeight: 0,
+  },
+  mainArea: {
+    display: 'flex',
+    flexDirection: 'column',
+    flex: 1,
+    minHeight: 0,
+  },
+  scrollArea: {
+    flex: 1,
+    overflowY: 'auto',
+    padding: '24px 40px',
+  },
+  contentContainer: {
+    maxWidth: '1200px',
+    margin: '0 auto',
+    display: 'grid',
+    gap: '24px',
+  },
+  domainSection: {
+    display: 'grid',
+    gap: '16px',
+  },
+  domainTitle: {
+    fontSize: '20px',
+    fontWeight: 700,
+    margin: 0,
+    color: '#1e293b',
+  },
+  tableCard: {
+    background: '#ffffff',
+    border: '1px solid #e5e7eb',
+    borderRadius: '12px',
+    padding: '20px',
+    boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+  },
+  tableName: {
+    fontSize: '18px',
+    fontWeight: 600,
+    margin: '0 0 8px',
+    color: '#0f172a',
+  },
+  tableDescription: {
+    fontSize: '14px',
+    color: '#64748b',
+    margin: '0 0 12px',
+  },
+  poweredFeatures: {
+    fontSize: '13px',
+    color: '#334155',
+    margin: '0 0 16px',
+    fontWeight: 500,
+  },
+  tableWrapper: {
+    overflowX: 'auto',
+    border: '1px solid #f1f5f9',
+    borderRadius: '8px',
+  },
+  table: {
+    width: '100%',
+    borderCollapse: 'collapse',
+    fontSize: '14px',
+  },
+  tableHeaderRow: {
+    background: '#f8fafc',
+  },
+  tableHeaderCell: {
+    textAlign: 'left',
+    padding: '12px 16px',
+    borderBottom: '1px solid #e5e7eb',
+    fontWeight: 600,
+    color: '#475569',
+  },
+  tableRow: {
+    borderBottom: '1px solid #f1f5f9',
+  },
+  tableCell: {
+    padding: '12px 16px',
+    color: '#334155',
+  },
+  columnNameCell: {
+    padding: '12px 16px',
+    fontFamily: 'monospace',
+    color: '#2563eb',
+    fontWeight: 600,
+  },
+  columnTypeCell: {
+    padding: '12px 16px',
+    fontFamily: 'monospace',
+    color: '#64748b',
+  },
+};

@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, ExternalLink, Loader2 } from 'lucide-react';
+import { Send, ExternalLink, Loader2, Plus, MessageSquare } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 interface Source {
   title: string;
@@ -13,11 +14,68 @@ interface Message {
   sources?: Source[];
 }
 
+const WELCOME_MESSAGE: Message = {
+  role: "assistant",
+  content: "Welcome to Retirement AI. Ask me anything about your plan, documents, or employer matching rules."
+};
+
 export const RetirementAI: React.FC = () => {
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<Message[]>([WELCOME_MESSAGE]);
   const [isLoading, setIsLoading] = useState(false);
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [currentSessionId, setCurrentSessionId] = useState<string>(
+    crypto.randomUUID()
+  );
+  const [statusMessage, setStatusMessage] = useState("Understanding the query....");
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [isSendHovered, setIsSendHovered] = useState(false);
   const messagesRef = useRef<HTMLDivElement>(null);
+  const typingQueue = useRef<string>("");
+  const assistantContentRef = useRef<string>("");
+  const socketRef = useRef<WebSocket | null>(null);
+
+  // Fetch session list on mount
+  useEffect(() => {
+    fetchSessions().catch(err => console.error("Failed to load sessions:", err));
+  }, []);
+
+  const fetchSessions = async () => {
+    const token = localStorage.getItem('token');
+    const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/sessions`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (res.ok) setSessions(await res.json());
+  };
+
+  const loadSession = async (sid: string) => {
+    setIsLoading(true);
+    setCurrentSessionId(sid);
+    const token = localStorage.getItem('token');
+    const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/history/${sid}`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (res.ok) {
+      const history = await res.json();
+      setMessages([WELCOME_MESSAGE, ...history]);
+    }
+    setIsLoading(false);
+  };
+
+  const startNewChat = () => {
+    if (socketRef.current) {
+      socketRef.current.close();
+      socketRef.current = null;
+    }
+    setMessages([WELCOME_MESSAGE]);
+    setCurrentSessionId(crypto.randomUUID());
+    setIsLoading(false);
+    setConnectionError(null);
+    setStatusMessage("Understanding the query....");
+    typingQueue.current = "";
+    assistantContentRef.current = "";
+  };
 
   // Auto-scroll to bottom of chat history when new messages arrive
   useEffect(() => {
@@ -26,418 +84,481 @@ export const RetirementAI: React.FC = () => {
     }
   }, [messages, isLoading]);
 
+  // Character-by-character typing effect
+  useEffect(() => {
+    if (!isLoading && typingQueue.current.length === 0) return;
+
+    const typeCharacter = () => {
+      if (typingQueue.current.length > 0) {
+        // Faster typing: Variable speed based on queue pressure
+        let increment = 1;
+        if (typingQueue.current.length > 100) increment = 12;
+        else if (typingQueue.current.length > 40) increment = 4;
+        else if (typingQueue.current.length > 10) increment = 2;
+
+        const chars = typingQueue.current.slice(0, increment);
+        typingQueue.current = typingQueue.current.slice(increment);
+        assistantContentRef.current += chars;
+
+        setMessages(prev => {
+          const last = prev[prev.length - 1];
+          if (last && last.role === "assistant") {
+            return [...prev.slice(0, -1), { ...last, content: assistantContentRef.current }];
+          }
+          return prev;
+        });
+      }
+    };
+
+    // Consistent interval, speed is controlled by character increment above
+    const intervalTime = 10;
+    const interval = setInterval(typeCharacter, intervalTime);
+    return () => clearInterval(interval);
+  }, [isLoading]);
+
   const handleSend = async () => {
     if (!input.trim() || isLoading) return;
 
+    if (socketRef.current) {
+      socketRef.current.close();
+    }
+
     const userQuestion = input.trim();
-    setMessages((prev) => [...prev, { role: "user", content: userQuestion }]);
+    const userMessage: Message = { role: "user", content: userQuestion };
+    const updatedMessages = [...messages, userMessage];
+    
+    setMessages(updatedMessages);
     setInput("");
+    setConnectionError(null);
+    setStatusMessage("Understanding the query....");
     setIsLoading(true);
 
-    try {
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL}/rag/query`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: userQuestion }),
-      });
+    // Robust WebSocket URL construction with automatic CloudShell port detection
+    const getWsUrl = () => {
+      let apiBase = import.meta.env.VITE_API_BASE_URL || window.location.origin;
+      
+      // If VITE_API_BASE_URL is a relative path, construct the full URL
+      if (!apiBase.startsWith('http')) {
+        let origin = window.location.origin.replace(/\/$/, "");
+        
+        // CloudShell Hack: If we are on port 5173 (frontend), swap to 8000 (backend)
+        if (origin.includes('5173-cs-')) {
+          origin = origin.replace('5173-cs-', '8000-cs-');
+        }
+        
+        apiBase = `${origin}${apiBase.startsWith('/') ? '' : '/'}${apiBase}`;
+      }
 
-      if (!response.ok) throw new Error("Knowledge base request failed");
+      apiBase = apiBase.replace(/\/$/, ""); // Remove trailing slash
 
-      const data = await response.json();
+      // Ensure we target the backend URL directly if it's explicitly set in .env
+      // but we're currently on the frontend port
 
-      setMessages((prev) => [...prev, {
-        role: "assistant",
-        content: data.answer,
-        sources: data.sources
-      }]);
-    } catch (error) {
-      console.error("RetirementAI Error:", error);
-      setMessages((prev) => [...prev, {
-        role: "assistant",
-        content: "I'm sorry, I encountered an error while searching the retirement knowledge base. Please try again later."
-      }]);
-    } finally {
+      // Convert to WebSocket protocol (ws/wss)
+      let wsUrl = apiBase.replace(/^http/, "ws");
+
+      // Ensure the path correctly points to the FastAPI endpoint /api/ws/retirement-ai
+      // CloudShell URLs for port 8000 usually already include the full proxy path
+      const path = wsUrl.endsWith('/api') ? '/ws/retirement-ai' : '/api/ws/retirement-ai';
+      return wsUrl + path;
+    };
+
+    const wsUrl = getWsUrl();
+    const socket = new WebSocket(wsUrl);
+    socketRef.current = socket;
+
+    let assistantSources: Source[] = [];
+    typingQueue.current = "";
+    assistantContentRef.current = "";
+
+    // Add initial empty assistant message to chat
+    setMessages(prev => [...prev, { role: "assistant", content: "" }]);
+    setIsLoading(true);
+
+    socket.onopen = () => {
+      socket.send(JSON.stringify({ 
+        query: userQuestion,
+        thread_id: currentSessionId,
+        user_id: localStorage.getItem('user_email') || 'anonymous'
+      }));
+    };
+
+    socket.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+
+        if (data.type === "node_start") {
+          if (data.node === "rag_agent") {
+            setStatusMessage("Fetching information from the documents...");
+          } else if (data.node === "synthesizer") {
+            setStatusMessage("Thinking...");
+          }
+        } else if (data.type === "sources") {
+          assistantSources = data.data;
+          setMessages(prev => {
+            const last = prev[prev.length - 1];
+            return [...prev.slice(0, -1), { ...last, sources: assistantSources }];
+          });
+        } else if (data.type === "chunk") {
+          // Add incoming chunk to the typing queue instead of direct state update
+          typingQueue.current += data.data;
+        } else if (data.type === "done") {
+          fetchSessions(); // Refresh history list
+        } else if (data.type === "error") {
+          setMessages(prev => {
+            const next = [...prev];
+            const last = next[next.length - 1];
+            if (last && last.role === "assistant") {
+              last.content = "I'm sorry, I encountered an error while searching the retirement knowledge base.";
+            }
+            return next;
+          });
+          setIsLoading(false);
+          socket.close();
+        }
+      } catch (e) {
+        console.error("WebSocket message parse error:", e);
+      }
+    };
+
+    socket.onerror = (err) => {
+      console.error("WebSocket error:", err);
+      setConnectionError("Connection failed. This is often due to an invalid URL or a proxy (CloudShell) blocking the request.");
       setIsLoading(false);
-    }
+    };
+
+    socket.onclose = (event) => {
+      setIsLoading(false);
+      if (!event.wasClean) {
+        setConnectionError(`Socket closed (Code: ${event.code}). Targeted URL: ${wsUrl}. Ensure backend is running on port 8000.`);
+      }
+    };
   };
 
   return (
-    <div className="ai-page-shell">
-      <div className="chat-container">
-        <header className="chat-header">
-          <div>
-            <h1>Retirement AI</h1>
-            <p className="subtitle">Grounded in plan documents & regulations</p>
-          </div>
-        </header>
+    <div style={styles.pageWrapper}>
+      <header style={styles.topHeader}>
+        <div>
+          <h1 style={styles.title}>Retirement AI</h1>
+          <p style={styles.subtitle}>Grounded in plan documents & regulations</p>
+        </div>
+      </header>
 
-        <section className="chat-panel">
-          <div ref={messagesRef} className="messages">
-            {messages.length === 0 && (
-              <div className="message-row assistant">
-                <div className="message-bubble">
-                  <span>Welcome to Retirement AI. Ask me anything about your plan, documents, or employer matching rules.</span>
-                </div>
-              </div>
-            )}
-            {messages.map((message, i) => (
-              <div
-                key={i}
-                className={`message-row ${message.role === "assistant" ? "assistant" : "user"}`}
+      <div style={styles.layout}>
+        <aside 
+          style={{...styles.sidebar, width: isSidebarOpen ? '260px' : '72px'}}
+          onMouseEnter={() => setIsSidebarOpen(true)}
+          onMouseLeave={() => setIsSidebarOpen(false)}
+        >
+          <button style={styles.newChatBtn} onClick={startNewChat}>
+            <Plus size={20} />
+            {isSidebarOpen && <span style={{ marginLeft: '8px' }}>New Chat</span>}
+          </button>
+          {isSidebarOpen && <div style={styles.sessionList}>
+            {sessions.map(s => (
+              <button 
+                key={s.session_id} 
+                style={{
+                  ...styles.sessionItem, 
+                  backgroundColor: currentSessionId === s.session_id ? '#eff6ff' : 'transparent',
+                  color: currentSessionId === s.session_id ? '#2563eb' : '#475569',
+                  fontWeight: currentSessionId === s.session_id ? 600 : 400
+                }}
+                onClick={() => loadSession(s.session_id)}
               >
-                <div className="message-bubble">
-                  <div className="markdown-content">
-                    <ReactMarkdown>
-                      {message.content}
-                    </ReactMarkdown>
-                  </div>
-
-                  {message.sources && message.sources.length > 0 && (
-                    <div className="sources-container">
-                      <span className="source-label">Cited Sources</span>
-                      <div className="source-grid">
-                        {message.sources.map((source, idx) => (
-                          <a 
-                            key={idx}
-                            href={source.uri}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="source-pill"
-                          >
-                            {source.title} <ExternalLink size={11} />
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+                <MessageSquare size={14} style={{flexShrink: 0}} />
+                <span style={styles.sessionTitle}>{s.title}</span>
+              </button>
             ))}
-            {isLoading && (
-              <div className="message-row assistant">
-                <div className="message-bubble">
-                  <div className="loading-row">
-                    <Loader2 size={16} className="spinner" />
-                    <span className="loading-text">Analyzing documents...</span>
+          </div>}
+        </aside>
+
+        <div style={styles.mainArea}>
+          {connectionError && (
+            <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', padding: '12px', fontSize: '12px', borderBottom: '1px solid #fecaca', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ fontWeight: 'bold' }}>Debug:</div>
+              <div>{connectionError}</div>
+            </div>
+          )}
+          <div style={styles.chatScrollArea}>
+            <div style={styles.messagesContainer} ref={messagesRef}>
+              {messages.map((message, i) => {
+                const isLastMessage = i === messages.length - 1;
+                const isAssistant = message.role === "assistant";
+                return (
+                <div key={i} style={isAssistant ? styles.assistantRow : styles.userRow}>
+                  <div style={isAssistant ? styles.assistantBubble : styles.userBubble}>
+                    {isAssistant && message.content === "" && isLoading && isLastMessage ? (
+                      <div style={{display: 'flex', alignItems: 'center', gap: '10px'}}>
+                        <Loader2 size={16} className="spinner" />
+                        <span style={{opacity: 0.85, fontSize: '0.95rem'}}>{statusMessage}</span>
+                      </div>
+                    ) : (
+                      <div className="markdown-content" style={{lineHeight: 1.6, wordBreak: 'break-word'}}>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {message.content}
+                        </ReactMarkdown>
+                      </div>
+                    )}
+                    
+                    {message.sources && message.sources.length > 0 && (
+                      <div style={styles.sourcesContainer}>
+                        <span style={styles.sourceLabel}>Cited Sources</span>
+                        <div style={styles.sourceGrid}>
+                          {message.sources.map((source, idx) => (
+                            <a 
+                              key={idx}
+                              href={source.uri}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={styles.sourcePill}
+                            >
+                              {source.title} <ExternalLink size={11} />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
-              </div>
-            )}</div>
-
-          <div className="chat-input-row">
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), handleSend())}
-              placeholder="Ask a question about your retirement plan..."
-            />
-            <button type="button" onClick={handleSend} disabled={isLoading || !input.trim()}>
-              <Send size={18} />
-            </button>
+                );
+              })}
+            </div>
           </div>
-        </section>
+
+          <div style={styles.inputArea}>
+            <div style={styles.inputWrapper}>
+              <input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), handleSend())}
+                placeholder="Ask a question about your retirement plan..."
+                style={styles.input}
+              />
+              <button 
+                type="button" 
+                onClick={handleSend} 
+                disabled={isLoading || !input.trim()}
+                onMouseEnter={() => setIsSendHovered(true)}
+                onMouseLeave={() => setIsSendHovered(false)}
+                style={{
+                  ...styles.sendBtn,
+                  backgroundColor: isSendHovered && !isLoading && input.trim() ? '#c7c7c7' : 'transparent',
+                  opacity: isLoading || !input.trim() ? 0.5 : 1
+                }}
+              >
+                <Send size={18} />
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
-
-      <style>{`
-        .ai-page-shell {
-          display: flex;
-          flex-direction: column;
-          height: calc(100vh - 130px);
-          background: #ffffff;
-          color: #111827;
-          font-family: Inter, system-ui, sans-serif;
-          overflow-y: auto;
-          box-sizing: border-box;
-        }
-
-        .chat-container {
-          display: flex;
-          flex-direction: column;
-          width: 100%;
-          max-width: 940px;
-          margin: 0 auto;
-          padding: 20px;
-          min-height: 0;
-          flex-grow: 1;
-          gap: 18px;
-        }
-
-        .chat-header {
-          display: flex;
-          justify-content: space-between;
-          gap: 20px;
-          align-items: flex-start;
-        }
-
-        .chat-header h1 {
-          margin: 0;
-          font-size: clamp(2rem, 2.5vw, 2.4rem);
-          letter-spacing: -0.03em;
-          color: #111827;
-        }
-
-        .subtitle {
-          margin: 4px 0 0;
-          color: #111827;
-          line-height: 1.5;
-          font-size: 0.95rem;
-        }
-
-        .info-card {
-          background: #ffffff;
-          border-radius: 28px;
-          padding: 24px 28px;
-          margin-bottom: 8px;
-          border: 1px solid rgba(0,0,0,0.02);
-        }
-
-        .info-title {
-          margin: 0 0 10px;
-          font-size: 1.05rem;
-          font-weight: 700;
-          color: #0f172a;
-        }
-
-        .info-body {
-          margin: 0;
-          line-height: 1.6;
-          color: #475569;
-          font-size: 0.95rem;
-        }
-
-        .documents {
-          margin-top: 18px;
-          display: flex;
-          gap: 10px;
-          flex-wrap: wrap;
-        }
-
-        .doc-link {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          padding: 8px 14px;
-          background: #f1f5f9;
-          border-radius: 12px;
-          color: #334155;
-          text-decoration: none;
-          font-size: 0.85rem;
-          border: 1px solid #e2e8f0;
-          transition: all 0.2s;
-        }
-
-        .doc-link:hover {
-          background: #e2e8f0;
-          border-color: #cbd5e1;
-        }
-
-        .chat-panel {
-          background: #ffffff;
-          border: 1px solid #e2e8f0;
-          box-shadow: 0 12px 40px rgba(15, 23, 42, 0.08);
-          border-radius: 24px;
-          display: flex;
-          flex-direction: column;
-          gap: 0;
-          flex-grow: 1;
-          min-height: 0;
-        }
-
-        .messages {
-          display: flex;
-          flex-direction: column;
-          gap: 18px;
-          flex-grow: 1;
-          padding: 20px;
-          scroll-behavior: smooth;
-          min-height: 0;
-        }
-
-        .sources-container {
-          margin-top: 16px;
-          padding-top: 12px;
-          border-top: 1px solid rgba(255, 255, 255, 0.1);
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-        }
-
-        .source-label {
-          font-size: 10px;
-          font-weight: 700;
-          color: rgba(255, 255, 255, 0.4);
-          text-transform: uppercase;
-          letter-spacing: 0.12em;
-        }
-
-        .source-grid {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 8px;
-        }
-
-        .source-pill {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          padding: 6px 14px;
-          background: rgba(255, 255, 255, 0.08);
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          border-radius: 99px;
-          font-size: 11px;
-          color: #ffffff !important;
-          text-decoration: none;
-          transition: all 0.2s ease;
-        }
-
-        .source-pill:hover {
-          background: rgba(255, 255, 255, 0.2);
-          border-color: rgba(255, 255, 255, 0.4);
-          transform: translateY(-1.5px);
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-        }
-
-        .message-row {
-          display: flex;
-        }
-
-        .message-row.assistant {
-          justify-content: flex-start;
-        }
-
-        .message-row.user {
-          justify-content: flex-end;
-        }
-
-        .message-bubble {
-          max-width: 80%;
-          padding: 16px 22px;
-          border-radius: 24px;
-          font-size: 1rem;
-          letter-spacing: 0.01em;
-          color: #ffffff;
-          background: #2563eb;
-        }
-
-        .message-row.assistant .message-bubble {
-          background: #1e40af;
-          border-bottom-left-radius: 6px;
-        }
-
-        .message-row.user .message-bubble {
-          background: #3b82f6;
-          border-bottom-right-radius: 6px;
-        }
-
-        .message-bubble,
-        .message-bubble * {
-          color: #ffffff !important;
-        }
-
-        .markdown-content {
-          line-height: 1.65;
-        }
-
-        .markdown-content p:not(:last-child) {
-          margin-bottom: 0.95rem;
-        }
-
-        .markdown-content strong {
-          color: #ffffff;
-          font-weight: 700;
-        }
-
-        .markdown-content ul,
-        .markdown-content ol {
-          margin: 0.75rem 0;
-          padding-left: 1.25rem;
-        }
-
-        .markdown-content li {
-          margin-bottom: 0.4rem;
-        }
-
-        .loading-row {
-          display: inline-flex;
-          align-items: center;
-          gap: 10px;
-          color: #ffffff;
-        }
-
-        .loading-text {
-          opacity: 0.85;
-          font-size: 0.95rem;
-        }
-
-        .spinner {
-          animation: spin 1s linear infinite;
-          color: #ffffff;
-        }
-
-        @keyframes spin {
-          from {
-            transform: rotate(0deg);
-          }
-          to {
-            transform: rotate(360deg);
-          }
-        }
-
-        .chat-input-row {
-          position: relative;
-          padding: 16px 20px;
-          background: #ffffff;
-          border-top: 1px solid #e2e8f0;
-          border-bottom-left-radius: 24px;
-          border-bottom-right-radius: 24px;
-          flex-shrink: 0;
-        }
-
-        .chat-input-row input {
-          width: 100%;
-          border: 1px solid #d1d5db;
-          border-radius: 24px;
-          padding: 18px 72px 18px 20px;
-          font-size: 1rem;
-          background: #ffffff;
-          color: #111827;
-          outline: none;
-        }
-
-        .chat-input-row input:focus {
-          background: #ffffff;
-          border-color: #2563eb;
-        }
-
-        .chat-input-row input::placeholder {
-          color: #6b7280;
-        }
-
-        .chat-input-row button {
-          position: absolute;
-          right: 32px;
-          top: 50%;
-          transform: translateY(-50%);
-          border: none;
-          border-radius: 50%;
-          width: 52px;
-          height: 52px;
-          display: grid;
-          place-items: center;
-          background: #3b82f6;
-          color: #ffffff;
-          cursor: pointer;
-        }
-
-        .chat-input-row button:hover:not(:disabled) {
-          background: #2563eb;
-        }
-
-        .chat-input-row button:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
-      `}</style>
     </div>
   );
+}
+
+const styles: Record<string, React.CSSProperties> = {
+  pageWrapper: {
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100%',
+    background: '#ffffff',
+    color: '#111827',
+    fontFamily: 'Inter, system-ui, sans-serif',
+    overflow: 'hidden',
+  },
+  topHeader: {
+    padding: '16px 40px',
+    borderBottom: '1px solid #e2e8f0',
+    flexShrink: 0,
+  },
+  title: {
+    fontSize: '24px',
+    fontWeight: 700,
+    margin: 0,
+    color: '#0f172a',
+  },
+  subtitle: {
+    margin: '4px 0 0',
+    fontSize: '14px',
+    color: '#64748b',
+  },
+  layout: {
+    display: 'flex',
+    flexDirection: 'row',
+    flex: 1,
+    minHeight: 0,
+  },
+  sidebar: {
+    backgroundColor: '#f8fafc',
+    borderRight: '1px solid #e2e8f0',
+    display: 'flex',
+    flexDirection: 'column',
+    padding: '16px',
+    gap: '16px',
+    flexShrink: 0,
+    transition: 'width 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+    height: '100%',
+    overflow: 'hidden',
+  },
+  newChatBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    padding: '12px 14px',
+    background: '#ffffff',
+    color: '#1e293b',
+    border: '1px solid #e2e8f0',
+    borderRadius: '12px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+    width: '100%',
+    boxSizing: 'border-box',
+  },
+  sessionList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+    overflowY: 'auto',
+  },
+  sessionItem: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '10px',
+    borderRadius: '8px',
+    border: 'none',
+    cursor: 'pointer',
+    textAlign: 'left',
+    fontSize: '13px',
+  },
+  sessionTitle: {
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  mainArea: {
+    display: 'flex',
+    flexDirection: 'column',
+    flex: 1,
+    minHeight: 0,
+    position: 'relative',
+  },
+  chatScrollArea: {
+    flex: 1,
+    overflowY: 'auto',
+    padding: '24px',
+  },
+  messagesContainer: {
+    maxWidth: '900px',
+    margin: '0 auto',
+    width: '100%',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '18px',
+  },
+  inputArea: {
+    padding: '12px 40px',
+    borderTop: '1px solid #e2e8f0',
+    background: '#ffffff',
+    flexShrink: 0,
+  },
+  inputWrapper: {
+    maxWidth: '900px',
+    margin: '0 auto',
+    display: 'flex',
+    alignItems: 'center',
+    border: '1px solid #d1d5db',
+    borderRadius: '24px',
+    backgroundColor: '#e2e2e2',
+    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
+    overflow: 'hidden',
+    padding: 0,
+    position: 'relative',
+  },
+  input: {
+    flex: 1,
+    border: 'none',
+    padding: '12px 16px',
+    fontSize: '15px',
+    background: '#e2e2e2',
+    color: '#1e293b',
+    outline: 'none',
+  },
+  sendBtn: {
+    background: '#e2e2e2',
+    color: '#2563eb',
+    border: 'none',
+    padding: '0 20px',
+    alignSelf: 'stretch',
+    fontWeight: 700,
+    fontSize: '12px',
+    letterSpacing: '0.05em',
+    cursor: 'pointer',
+    borderLeft: '1px solid #585858',
+    transition: 'all 0.2s ease',
+  },
+  userRow: {
+    display: 'flex',
+    justifyContent: 'flex-end',
+    width: '100%',
+  },
+  assistantRow: {
+    display: 'flex',
+    justifyContent: 'flex-start',
+    width: '100%',
+  },
+  userBubble: {
+    backgroundColor: '#afafaf',
+    color: '#ffffff',
+    padding: '12px 18px',
+    borderRadius: '18px 18px 2px 18px',
+    maxWidth: '80%',
+    fontSize: '15px',
+    boxShadow: '0 2px 4px rgba(0,0,0,0.05)',
+  },
+  assistantBubble: {
+    backgroundColor: '#f1f5f9',
+    color: '#1e293b',
+    padding: '16px 20px',
+    borderRadius: '18px 18px 18px 2px',
+    maxWidth: '90%',
+    fontSize: '15px',
+    lineHeight: '1.6',
+    boxShadow: '0 2px 4px rgba(0,0,0,0.05)',
+  },
+  sourcesContainer: {
+    marginTop: '16px',
+    paddingTop: '12px',
+    borderTop: '1px solid rgba(0, 0, 0, 0.1)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px',
+  },
+  sourceLabel: {
+    fontSize: '10px',
+    fontWeight: 700,
+    color: '#64748b',
+    textTransform: 'uppercase',
+    letterSpacing: '0.12em',
+  },
+  sourceGrid: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '8px',
+  },
+  sourcePill: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '6px 14px',
+    background: 'rgba(37, 99, 235, 0.1)',
+    border: '1px solid rgba(37, 99, 235, 0.2)',
+    borderRadius: '99px',
+    fontSize: '11px',
+    color: '#2563eb',
+    textDecoration: 'none',
+    transition: 'all 0.2s ease',
+  }
 };

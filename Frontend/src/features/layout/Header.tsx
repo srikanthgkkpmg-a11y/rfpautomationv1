@@ -36,14 +36,14 @@ export function Header() {
         <button type="button" className="header-action-button">
           Help
         </button>
+      </div>
+
+      <div className="header-title">PLAN NAVIGATOR</div>
+
+      <div className="header-user-menu">
         <span className={`header-role-badge ${role.toLowerCase()}`}>
           {role}
         </span>
-      </div>
-
-      <div className="header-spacer" />
-
-      <div className="header-user-menu">
         <button
           type="button"
           className="user-button"
@@ -53,7 +53,7 @@ export function Header() {
           <div className="user-avatar">
             {state.user?.email?.charAt(0).toUpperCase() || "U"}
           </div>
-          <span>{state.user?.email || "User"}</span>
+          <span className="user-email">{state.user?.email || "User"}</span>
         </button>
 
         {dropdownOpen && (

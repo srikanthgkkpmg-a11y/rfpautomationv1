@@ -68,7 +68,18 @@ export function Recommendations() {
 
   const categories = Array.from(new Set(cards.map((c) => c.category).filter(Boolean))).sort();
   const filtered = filter === "all" ? cards : cards.filter((c) => c.category === filter);
-  const visible  = showAll ? filtered : filtered.slice(0, 6);
+  const IMPACT_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
+  const EFFORT_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
+
+  const sorted = [...filtered].sort((a, b) => {
+    const ia = IMPACT_RANK[(a.impact ?? "").toLowerCase()] ?? 3;
+    const ib = IMPACT_RANK[(b.impact ?? "").toLowerCase()] ?? 3;
+    if (ia !== ib) return ia - ib;
+    const ea = EFFORT_RANK[(a.effort ?? "").toLowerCase()] ?? 3;
+    const eb = EFFORT_RANK[(b.effort ?? "").toLowerCase()] ?? 3;
+    return ea - eb;
+  });
+  const visible  = showAll ? sorted : sorted.slice(0, 6);
 
   const impactStyle = (impact: string) => {
     const s = (impact ?? "").toLowerCase();
@@ -77,41 +88,33 @@ export function Recommendations() {
     return                     { bg: "#f9fafb", color: "#6b7280", border: "#e5e7eb" };
   };
 
-  const chipStyle = (bg: string, color: string, border: string): React.CSSProperties => ({
-    display: "inline-flex",
-    alignItems: "center",
-    background: bg,
-    color,
-    border: `1px solid ${border}`,
-    borderRadius: "999px",
-    padding: "2px 10px",
-    fontSize: "0.7rem",
-    fontWeight: 600,
-    whiteSpace: "nowrap" as const,
-  });
-
   const filterBtnStyle = (active: boolean): React.CSSProperties => ({
-    padding: "4px 14px",
-    fontSize: "0.8rem",
+    padding: "8px 16px",
+    fontSize: "13px",
     fontWeight: 500,
     border: "1px solid #e2e8f0",
-    borderRadius: "6px",
+    borderRadius: "999px",
     cursor: "pointer",
     background: active ? "#1e293b" : "#ffffff",
-    color:      active ? "#ffffff" : "#374151",
+    color:      active ? "#ffffff" : "#475569",
     transition: "all 0.15s",
   });
 
   return (
-    <div style={{ padding: "2rem", display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+    <div style={styles.pageWrapper}>
+      <header style={styles.topHeader}>
+        <div style={styles.header}>
+          <div>
+            <h1 style={styles.title}>Recommendations</h1>
+            <p style={styles.subtitle}>Prioritized action items ranked by impact and effort</p>
+          </div>
+        </div>
+      </header>
 
-      {/* HEADER */}
-      <div>
-        <h1 style={{ fontSize: "1.5rem", fontWeight: 700, margin: 0 }}>Recommendations</h1>
-        <p style={{ fontSize: "0.875rem", color: "#6b7280", margin: "4px 0 0" }}>
-          Prioritized action items ranked by impact and effort
-        </p>
-      </div>
+      <div style={styles.layout}>
+        <div style={styles.mainArea}>
+          <div style={styles.scrollArea}>
+            <div style={styles.contentContainer}>
 
       {loading && <div style={{ color: "#6b7280" }}>Loading recommendations...</div>}
 
@@ -245,17 +248,7 @@ export function Recommendations() {
               {filtered.length > 6 && (
                 <button
                   onClick={() => setShowAll((v) => !v)}
-                  style={{
-                    display: "block",
-                    background: "none",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: "8px",
-                    padding: "8px 20px",
-                    fontSize: "0.875rem",
-                    color: "#475569",
-                    cursor: "pointer",
-                    width: "100%",
-                  }}
+                  style={styles.showMoreBtn}
                 >
                   {showAll ? "Show less" : `Show ${filtered.length - 6} more`}
                 </button>
@@ -264,6 +257,91 @@ export function Recommendations() {
           )}
         </>
       )}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
+
+const chipStyle = (bg: string, color: string, border: string): React.CSSProperties => ({
+  display: "inline-flex",
+  alignItems: "center",
+  background: bg,
+  color,
+  border: `1px solid ${border}`,
+  borderRadius: "999px",
+  padding: "2px 10px",
+  fontSize: "0.7rem",
+  fontWeight: 600,
+  whiteSpace: "nowrap" as const,
+});
+
+const styles: Record<string, React.CSSProperties> = {
+  pageWrapper: {
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100%',
+    width: '100%',
+    background: '#ffffff',
+    color: '#111827',
+    fontFamily: 'Inter, system-ui, sans-serif',
+    overflow: 'hidden',
+  },
+  topHeader: {
+    flexShrink: 0,
+  },
+  header: {
+    padding: '16px 40px',
+    borderBottom: '1px solid #e2e8f0',
+  },
+  title: {
+    fontSize: '24px',
+    fontWeight: 700,
+    margin: 0,
+    color: '#0f172a',
+  },
+  subtitle: {
+    margin: '4px 0 0',
+    fontSize: '14px',
+    color: '#64748b',
+  },
+  layout: {
+    display: 'flex',
+    width: '100%',
+    flex: 1,
+    overflow: 'hidden',
+  },
+  mainArea: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100%',
+  },
+  scrollArea: {
+    flex: 1,
+    overflowY: "auto",
+    padding: '24px 40px',
+  },
+  contentContainer: {
+    maxWidth: '900px',
+    margin: '0 auto',
+    width: '100%',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '1.5rem',
+  },
+  showMoreBtn: {
+    display: "block",
+    background: "none",
+    border: "1px solid #e2e8f0",
+    borderRadius: "8px",
+    padding: "10px 20px",
+    fontSize: "0.875rem",
+    color: "#475569",
+    cursor: "pointer",
+    width: "100%",
+    fontWeight: 500,
+  }
+};

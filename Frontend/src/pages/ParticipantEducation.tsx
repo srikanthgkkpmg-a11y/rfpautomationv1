@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { API_BASE } from "../lib/dataApi";
 
 interface CampaignRow {
@@ -89,90 +89,161 @@ export function ParticipantEducation() {
   }
 
   return (
-    <div style={{ padding: "2rem" }}>
-      <h2 style={{ fontSize: "1.25rem", fontWeight: 600, marginBottom: "0.5rem" }}>
-        Participant Education Campaigns
-      </h2>
-      <p style={{ fontSize: "0.875rem", color: "#6b7280", marginBottom: "1.25rem" }}>
-        Plans scanned: <strong>{planCount}</strong> - {rows.length} record{rows.length !== 1 ? "s" : ""}
-      </p>
-
-      {rows.length === 0 ? (
-        <p style={{ color: "#6b7280" }}>No campaigns found.</p>
-      ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table
-            style={{
-              width: "100%",
-              borderCollapse: "collapse",
-              fontSize: "0.875rem",
-            }}
-          >
-            <thead>
-              <tr style={{ background: "#f3f4f6" }}>
-                {COLUMNS.map((col) => (
-                  <th
-                    key={col.key}
-                    style={{
-                      textAlign: "left",
-                      padding: "0.625rem 0.75rem",
-                      fontWeight: 600,
-                      color: "#374151",
-                      borderBottom: "2px solid #e5e7eb",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {col.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {(showAll ? rows : rows.slice(0, 8)).map((row, i) => (
-                <tr
-                  key={`${row.plan_id}-${row.id ?? i}`}
-                  style={{
-                    background: i % 2 === 0 ? "#ffffff" : "#f9fafb",
-                    borderBottom: "1px solid #e5e7eb",
-                  }}
-                >
-                  {COLUMNS.map((col) => (
-                    <td
-                      key={col.key}
-                      style={{
-                        padding: "0.625rem 0.75rem",
-                        color: "#111827",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {row[col.key] ?? "-"}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <div style={styles.pageWrapper}>
+      <header style={styles.topHeader}>
+        <div>
+          <h1 style={styles.title}>Participant Education Campaigns</h1>
+          <p style={styles.subtitle}>
+            Plans scanned: <strong>{planCount}</strong> — {rows.length} record{rows.length !== 1 ? "s" : ""}
+          </p>
         </div>
-      )}
-      {rows.length > 8 && (
-        <button
-          onClick={() => setShowAll((v) => !v)}
-          style={{
-            marginTop: "12px",
-            display: "block",
-            background: "none",
-            border: "1px solid #e2e8f0",
-            borderRadius: "8px",
-            padding: "8px 20px",
-            fontSize: "0.875rem",
-            color: "#475569",
-            cursor: "pointer",
-            width: "100%",
-          }}
-        >
-          {showAll ? "Show less" : `Show ${rows.length - 8} more`}
-        </button>
-      )}
+      </header>
+
+      <div style={styles.layout}>
+        <div style={styles.mainArea}>
+          <div style={styles.scrollArea}>
+            <div style={styles.contentContainer}>
+              {rows.length === 0 ? (
+                <p style={{ color: "#64748b" }}>No campaigns found.</p>
+              ) : (
+                <div style={styles.tableWrapper}>
+                  <table style={styles.table}>
+                    <thead>
+                      <tr style={styles.tableHeader}>
+                        {COLUMNS.map((col) => (
+                          <th key={col.key} style={styles.headerCell}>
+                            {col.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(showAll ? rows : rows.slice(0, 8)).map((row, i) => (
+                        <tr
+                          key={`${row.plan_id}-${row.id ?? i}`}
+                          style={{
+                            ...styles.tableRow,
+                            background: i % 2 === 0 ? "#ffffff" : "#f9fafb",
+                          }}
+                        >
+                          {COLUMNS.map((col) => (
+                            <td key={col.key} style={styles.tableCell}>
+                              {row[col.key] ?? "—"}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {rows.length > 8 && (
+                <button
+                  onClick={() => setShowAll((v) => !v)}
+                  style={styles.showMoreBtn}
+                >
+                  {showAll ? "Show less" : `Show ${rows.length - 8} more`}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
+
+const styles: Record<string, React.CSSProperties> = {
+  pageWrapper: {
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100%',
+    background: '#ffffff',
+    color: '#111827',
+    fontFamily: 'Inter, system-ui, sans-serif',
+    overflow: 'hidden',
+  },
+  topHeader: {
+    padding: '16px 40px',
+    borderBottom: '1px solid #e2e8f0',
+    flexShrink: 0,
+  },
+  title: {
+    fontSize: '24px',
+    fontWeight: 700,
+    margin: 0,
+    color: '#0f172a',
+  },
+  subtitle: {
+    margin: '4px 0 0',
+    fontSize: '14px',
+    color: '#64748b',
+  },
+  layout: {
+    display: 'flex',
+    flexDirection: 'row',
+    flex: 1,
+    minHeight: 0,
+  },
+  mainArea: {
+    display: 'flex',
+    flexDirection: 'column',
+    flex: 1,
+    minHeight: 0,
+  },
+  scrollArea: {
+    flex: 1,
+    overflowY: 'auto',
+    padding: '24px 40px',
+  },
+  contentContainer: {
+    maxWidth: '1200px',
+    margin: '0 auto',
+    width: '100%',
+  },
+  tableWrapper: {
+    overflowX: 'auto',
+    background: '#ffffff',
+    border: '1px solid #e5e7eb',
+    borderRadius: '12px',
+    boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+  },
+  table: {
+    width: '100%',
+    borderCollapse: 'collapse',
+    fontSize: '14px',
+  },
+  tableHeader: {
+    background: '#f8fafc',
+    borderBottom: '2px solid #e5e7eb',
+  },
+  headerCell: {
+    textAlign: 'left',
+    padding: '12px 16px',
+    fontWeight: 600,
+    color: '#475569',
+    whiteSpace: 'nowrap',
+  },
+  tableRow: {
+    borderBottom: '1px solid #f1f5f9',
+  },
+  tableCell: {
+    padding: '12px 16px',
+    color: '#1e293b',
+    whiteSpace: 'nowrap',
+  },
+  showMoreBtn: {
+    marginTop: '16px',
+    display: 'block',
+    background: '#ffffff',
+    border: '1px solid #e2e8f0',
+    borderRadius: '8px',
+    padding: '10px 20px',
+    fontSize: '14px',
+    color: '#475569',
+    cursor: 'pointer',
+    width: '100%',
+    fontWeight: 500,
+  }
+};
