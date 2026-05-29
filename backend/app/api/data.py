@@ -6,21 +6,34 @@ from dotenv import load_dotenv
 from ..schema import schema as models
 
 router = APIRouter()
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+env_path = Path(__file__).resolve().parents[2] / ".env"
+load_dotenv(env_path)
+
+if not os.path.exists(env_path):
+    print(f"⚠️ WARNING: .env file not found at {env_path}")
 
 
 # ✅ DB connection
 def get_connection():
     database_url = os.getenv("DATABASE_URL")
-    if database_url:
-        return psycopg2.connect(database_url)
-    return psycopg2.connect(
-        host=os.getenv("DB_HOST", "127.0.0.1"),
-        port=int(os.getenv("DB_PORT", "5432")),
-        user=os.getenv("DB_USER", "postgres"),
-        password=os.getenv("DB_PASSWORD"),
-        dbname=os.getenv("DB_NAME", "postgres"),
-    )
+    try:
+        if database_url:
+            return psycopg2.connect(database_url)
+        
+        # Debugging: Show connection attempt details in logs
+        print(f"🔌 DB_CONNECT: Attempting to connect to {os.getenv('DB_NAME')} on {os.getenv('DB_HOST', '127.0.0.1')}")
+        
+        return psycopg2.connect(
+            host=os.getenv("DB_HOST", "127.0.0.1"),
+            port=int(os.getenv("DB_PORT", "5432")),
+            user=os.getenv("DB_USER", "postgres"),
+            password=os.getenv("DB_PASSWORD"),
+            dbname=os.getenv("DB_NAME", "postgres"),
+            connect_timeout=5  # Prevent hanging if DB is unreachable
+        )
+    except Exception as e:
+        print(f"❌ DB_ERROR: Failed to connect to database: {e}")
+        raise e
 
 
 # ✅ helper to convert rows → dict
@@ -36,6 +49,7 @@ def fetch_as_dict(cursor):
 
 @router.get("/plans")
 def get_all_plans():
+    print("📡 API_HIT: GET /plans")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -43,10 +57,11 @@ def get_all_plans():
         cursor.execute("SELECT plan_id, name, plan_type FROM plans ORDER BY plan_id")
         plans = fetch_as_dict(cursor)
         return {"plans": plans}
-    except psycopg2.OperationalError:
-        # DB not reachable — return empty list so the UI degrades gracefully
-        return {"plans": [], "error": "Database unavailable"}
+    except psycopg2.OperationalError as e:
+        print(f"❌ DB_OPERATIONAL_ERROR: {e}")
+        return {"plans": [], "error": f"Database unavailable: {str(e)}"}
     except Exception as e:
+        print(f"❌ API_ERROR: {e}")
         raise HTTPException(status_code=500, detail=str(e))
     finally:
         if cursor:
@@ -61,6 +76,7 @@ def get_all_plans():
 
 @router.get("/documents")
 def get_all_documents():
+    print("📡 API_HIT: GET /documents")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -94,6 +110,7 @@ def get_all_documents():
 
 @router.get("/campaigns")
 def get_all_campaigns():
+    print("📡 API_HIT: GET /campaigns")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -116,6 +133,7 @@ def get_all_campaigns():
 
 @router.get("/payroll-files")
 def get_all_payroll_files():
+    print("📡 API_HIT: GET /payroll-files")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -138,6 +156,7 @@ def get_all_payroll_files():
 
 @router.get("/recommendations")
 def get_all_recommendations():
+    print("📡 API_HIT: GET /recommendations")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -156,9 +175,7 @@ def get_all_recommendations():
             FROM recommendations
             ORDER BY plan_id
         """)
-        columns = [desc[0] for desc in cursor.description]
-        rows = cursor.fetchall()
-        recommendations = [dict(zip(columns, row)) for row in rows]
+        recommendations = fetch_as_dict(cursor)
         return {"recommendations": recommendations}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -175,6 +192,7 @@ def get_all_recommendations():
 
 @router.get("/plan-health")
 def get_all_plan_health():
+    print("📡 API_HIT: GET /plan-health")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -267,6 +285,7 @@ def get_all_plan_health():
 
 @router.get("/check-up")
 def get_all_checkup():
+    print("📡 API_HIT: GET /check-up")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -312,6 +331,10 @@ def get_all_checkup():
                 "name": dt.get("name"),
                 "category": dt.get("category"),
                 "description": dt.get("description"),
+                "impactScore": dt.get("impact"),
+                "lastRunAt": tr.get("as_of_date"),
+
+                # ✅ test_results
                 "value": tr.get("numeric_value") or tr.get("current_value"),
                 "resultStatus": tr.get("status"),
                 "benchmark": dt.get("benchmark"),
@@ -343,6 +366,7 @@ def get_all_checkup():
 # ==========================================
 @router.get("/plans/{plan_id}/campaigns")
 def get_plan_campaigns(plan_id: str):
+    print(f"📡 API_HIT: GET /plans/{plan_id}/campaigns")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -382,6 +406,7 @@ def get_plan_campaigns(plan_id: str):
 
 @router.get("/plans/{plan_id}/documents")
 def get_plan_documents(plan_id: str):
+    print(f"📡 API_HIT: GET /plans/{plan_id}/documents")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -408,12 +433,8 @@ def get_plan_documents(plan_id: str):
                 FROM documents
                 WHERE plan_id = %s
             """, (plan_id,))
-        columns = [desc[0] for desc in cursor.description]
-        rows = cursor.fetchall()
 
-        documents = [
-            dict(zip(columns, row)) for row in rows
-        ]
+        documents = fetch_as_dict(cursor)
 
         return {"documents": documents}
 
@@ -464,6 +485,7 @@ def get_data_schema():
 
 @router.get("/plans/{plan_id}/recommendations")
 def get_plan_recommendations(plan_id: str):
+    print(f"📡 API_HIT: GET /plans/{plan_id}/recommendations")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -493,13 +515,7 @@ def get_plan_recommendations(plan_id: str):
             WHERE plan_id = %s
         """, (plan_id,))
 
-        columns = [desc[0] for desc in cursor.description]
-        rows = cursor.fetchall()
-
-        recommendations = [
-            dict(zip(columns, row))
-            for row in rows
-        ]
+        recommendations = fetch_as_dict(cursor)
 
         return {"recommendations": recommendations}
 
@@ -518,6 +534,7 @@ def get_plan_recommendations(plan_id: str):
 
 @router.get("/plans/{plan_id}/plan-health")
 def get_plan_health(plan_id: str):
+    print(f"📡 API_HIT: GET /plans/{plan_id}/plan-health")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -639,6 +656,7 @@ def get_plan_health(plan_id: str):
 
 @router.get("/plans/{plan_id}/operations")
 def get_plan_operations(plan_id: str):
+    print(f"📡 API_HIT: GET /plans/{plan_id}/operations")
     conn, cursor = None, None
     try:
         conn = get_connection()
@@ -825,10 +843,10 @@ def get_plan_checkup(plan_id: str):
                 "testId": dt.get("id"),
                 "name": dt.get("name"),
                 "category": dt.get("category"),
-                "status": dt.get("status"),
+                "status": tr.get("status"),
                 "description": dt.get("description"),
                 "impactScore": dt.get("impact"),
-                "lastRunAt": dt.get("last_run_at"),
+                "lastRunAt": tr.get("as_of_date"),
 
                 # ✅ test_results
                 "value": tr.get("numeric_value") or tr.get("current_value"),

@@ -44,5 +44,60 @@ def get_db():
     with SessionLocal() as db:
         yield db
         
- 
- 
+
+# db.py
+# from google.cloud.sql.connector import Connector
+# import sqlalchemy
+# import pg8000
+# from sqlalchemy.orm import sessionmaker
+# import os
+
+# # Don't initialize at module level
+# connector = None
+# engine = None
+# SessionLocal = None
+
+# def init_connection_pool():
+#     """Initialize the database connection pool."""
+#     global connector, engine, SessionLocal
+    
+#     if engine is not None:
+#         return  # Already initialized
+    
+#     print("Initializing Cloud SQL connection...", flush=True)
+    
+#     # Initialize Connector
+#     connector = Connector()
+    
+#     def getconn():
+#         conn = connector.connect(
+#             "adv-lighthouse-plnv:us-central1:plnv-project",
+#             "pg8000",
+#             user=os.getenv("DB_USER", "postgres"),
+#             password=os.getenv("DB_PASSWORD", ""),
+#             db=os.getenv("DB_NAME", "postgres")
+#         )
+#         return conn
+    
+#     # Create engine with connection pooling
+#     engine = sqlalchemy.create_engine(
+#         "postgresql+pg8000://",
+#         creator=getconn,
+#         pool_size=5,
+#         max_overflow=2,
+#         pool_timeout=30,
+#         pool_recycle=1800,
+#     )
+    
+#     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+#     print("Cloud SQL connection initialized successfully", flush=True)
+
+# def get_db():
+#     """Get database session."""
+#     # Initialize on first use
+#     if SessionLocal is None:
+#         init_connection_pool()
+    
+#     with SessionLocal() as db:
+#         yield db
+

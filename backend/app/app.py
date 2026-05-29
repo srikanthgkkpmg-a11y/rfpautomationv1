@@ -3,7 +3,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
-
+import asyncio
 import httpx
 from dotenv import load_dotenv
 
@@ -12,10 +12,10 @@ load_dotenv(Path(__file__).parent.parent / ".env")
 
 from sqlalchemy.orm import Session
 from .db.db import get_db
-from fastapi import FastAPI, Depends, HTTPException, status, Header
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, status, Header, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from .auth import (
@@ -30,11 +30,19 @@ from .auth import (
     ACCESS_TOKEN_EXPIRE_MINUTES,
 )
 from .api.data import router as data_router
-from .api.rag import router as rag_router
+from .api.rag import (
+    router as rag_router, 
+    CORPUS_RESOURCE_NAME, 
+    # rag_retrieval_config,
+    # rag_retrieval,
+    get_rag_answer,
+    stream_rag_answer
+)
+from .api.what_if_sim_agents import router as agents_router
+from .api.retirement_ai_chat import run_retirement_chat_stream
 
-AI_GATEWAY_URL = "https://ai.gateway.lovable.dev/v1/chat/completions"
-AI_MODEL = os.getenv("AI_GATEWAY_MODEL", "google/gemini-3-flash-preview")
-
+AI_GATEWAY_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+AI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-pro")
 
 
 def get_allowed_origins() -> list[str]:
@@ -46,10 +54,8 @@ def get_allowed_origins() -> list[str]:
 
 
 def get_api_key() -> str:
-    api_key = os.getenv("LOVABLE_API_KEY")
-    if not api_key:
-        raise RuntimeError("LOVABLE_API_KEY is not configured")
-    return api_key
+    api_key = os.getenv("GEMINI_API_KEY")
+    return api_key or ""
 
 
 def build_gateway_headers() -> dict[str, str]:
@@ -59,12 +65,18 @@ def build_gateway_headers() -> dict[str, str]:
     }
 
 
-def gateway_error(status_code: int, default_message: str, credits_message: str | None = None) -> JSONResponse:
+def gateway_error(status_code: int, default_message: str, credits_message: str | None = None, detail: Any = None) -> JSONResponse:
+    # Log the error details to the terminal for debugging
+    print(f"ERROR: AI Gateway call failed. status={status_code}, message={default_message}, detail={detail}")
+    content = {"error": default_message}
+    if detail:
+        content["detail"] = detail
+
     if status_code == 429:
-        return JSONResponse(status_code=429, content={"error": "Rate limits exceeded, please try again later."})
+        content["error"] = "Rate limits exceeded, please try again later."
     if status_code == 402:
-        return JSONResponse(status_code=402, content={"error": credits_message or "AI credits exhausted."})
-    return JSONResponse(status_code=500, content={"error": default_message})
+        content["error"] = credits_message or "AI credits exhausted."
+    return JSONResponse(status_code=status_code if status_code in range(100, 600) else 500, content=content)
 
 
 async def post_gateway_json(payload: dict[str, Any], default_message: str, credits_message: str | None = None) -> JSONResponse | dict[str, Any]:
@@ -72,7 +84,12 @@ async def post_gateway_json(payload: dict[str, Any], default_message: str, credi
         response = await client.post(AI_GATEWAY_URL, headers=build_gateway_headers(), json=payload)
 
     if response.status_code != 200:
-        return gateway_error(response.status_code, default_message, credits_message)
+        try:
+            detail = response.json()
+        except Exception:
+            detail = response.text
+
+        return gateway_error(response.status_code, default_message, credits_message, detail=detail)
 
     return response.json()
 
@@ -83,10 +100,15 @@ async def post_gateway_stream(payload: dict[str, Any], default_message: str, cre
     response = await client.send(request, stream=True)
 
     if response.status_code != 200:
-        await response.aread()
+        body = await response.aread()
+        try:
+            detail = json.loads(body)
+        except Exception:
+            detail = body.decode() or response.reason_phrase
+
         await response.aclose()
         await client.aclose()
-        return gateway_error(response.status_code, default_message, credits_message)
+        return gateway_error(response.status_code, default_message, credits_message, detail=detail)
 
     async def iterate() -> Any:
         try:
@@ -123,6 +145,7 @@ class ChatRequest(BaseModel):
 
 app = FastAPI(title="Plan Navigator API", version="1.0.0")
 
+app.include_router(agents_router, prefix="/api")
 app.include_router(data_router, prefix="/api")
 app.include_router(rag_router, prefix="/api/rag")
 
@@ -133,7 +156,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 
 @app.on_event("startup")
 async def log_cors_origins():
@@ -279,7 +301,7 @@ async def explain_test(request: ExplainRequest):
     return await post_gateway_stream(
         payload,
         default_message="AI gateway error",
-        credits_message="AI credits exhausted. Add credits in Lovable Cloud settings.",
+        credits_message="AI quota exhausted. Please check your Gemini API quota.",
     )
 
 
@@ -347,93 +369,54 @@ async def forecast_test(request: ForecastRequest):
     return JSONResponse(content=args)
 
 
-@app.post("/api/what-if-simulator", response_model=None)
-async def what_if_simulator(request: WhatIfRequest):
-    context = request.planContext
-    context_line = (
-        f"Current plan: participation {context['participation']}%, avg deferral {context['deferral']}%, total contribution {context['totalContribution']}%, "
-        f"ADP spread {context['adpSpread']}, employer match utilization {context['matchUtilization']}%, ~{context['eligibleEmployees']} eligible employees, avg salary ~${context['avgSalary']}."
-        if context
-        else "Use mid-market 401(k) defaults."
-    )
-    user_prompt = (
-        f"{context_line}\n\n"
-        f"Scenario: \"{request.scenario}\"\n\n"
-        "Simulate the impact across the four key dimensions below. Be realistic - cite the directional logic in the rationale."
-    )
-
+@app.post("/api/retirement-ai", response_model=None)
+async def retirement_ai(request: ChatRequest):
+    """
+    Retirement AI assistant endpoint with specialized RAG prompt and persona.
+    """
+    print(f"Retirement AI hit: processing request with {len(request.messages)} messages")
+    
     payload = {
-        "model": AI_MODEL,
-        "messages": [
-            {
-                "role": "system",
-                "content": "You are a 401(k) plan design simulator. You estimate the directional and quantitative impact of plan design changes on participation, deferral, ADP test results, and total annual employer cost. Use research-backed assumptions: auto-enrollment lifts participation 20-30pp, default escalation lifts deferral ~1pp/yr, raising default deferral lifts avg deferral 60-80% of the delta, etc. Always note key assumptions.",
-            },
-            {"role": "user", "content": user_prompt},
-        ],
-        "tools": [
-            {
-                "type": "function",
-                "function": {
-                    "name": "return_simulation",
-                    "description": "Return the simulated impact of the scenario.",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "summary": {"type": "string", "description": "One-sentence headline of net impact."},
-                            "impacts": {
-                                "type": "array",
-                                "items": {
-                                    "type": "object",
-                                    "properties": {
-                                        "metric": {"type": "string", "enum": ["Participation Rate", "Avg Deferral Rate", "ADP Test Spread", "Total Annual Plan Cost"]},
-                                        "currentValue": {"type": "string"},
-                                        "projectedValue": {"type": "string"},
-                                        "delta": {"type": "string", "description": "e.g. '+18 pp', '-$240k', '+0.4%'"},
-                                        "direction": {"type": "string", "enum": ["positive", "negative", "neutral"]},
-                                        "rationale": {"type": "string", "description": "1 sentence explaining the math/logic."},
-                                    },
-                                    "required": ["metric", "currentValue", "projectedValue", "delta", "direction", "rationale"],
-                                    "additionalProperties": False,
-                                },
-                            },
-                            "assumptions": {"type": "array", "items": {"type": "string"}, "description": "3-4 key assumptions used in the simulation."},
-                            "recommendation": {"type": "string", "description": "Plain-English next step recommendation in 1-2 sentences."},
-                        },
-                        "required": ["summary", "impacts", "assumptions", "recommendation"],
-                        "additionalProperties": False,
-                    },
-                },
-            }
-        ],
-        "tool_choice": {"type": "function", "function": {"name": "return_simulation"}},
+        "query": request.messages[-1].content if request.messages else "",
+        "thread_id": "default", # SSE endpoint typically doesn't track sessions like WS
+        "user_id": "anonymous"
     }
 
-    data = await post_gateway_json(payload, default_message="AI gateway error")
-    if isinstance(data, JSONResponse):
-        return data
+    async def event_stream():
+        async for event in run_retirement_chat_stream(payload):
+            if event["type"] == "sources":
+                # Convert to the key structure expected by the SSE frontend
+                yield f"data: {json.dumps({'sources': event['data']})}\n\n"
+            elif event["type"] == "chunk":
+                yield f"data: {json.dumps({'type': 'chunk', 'data': event['data']})}\n\n"
+            elif event["type"] == "done":
+                break
+            await asyncio.sleep(0.01)
 
-    tool_call = (((data.get("choices") or [{}])[0]).get("message") or {}).get("tool_calls") or []
-    args = json.loads(tool_call[0]["function"]["arguments"]) if tool_call else {"error": "No simulation returned"}
-    return JSONResponse(content=args)
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
-@app.post("/api/retirementiq-chat", response_model=None)
-async def retirementiq_chat(request: ChatRequest):
-    payload = {
-        "model": AI_MODEL,
-        "messages": [
-            {
-                "role": "system",
-                "content": "You are RetirementAI, an AI assistant for 401(k) plan sponsors. Your role is to help plan sponsors understand retirement plan health metrics, compliance requirements, participant behavior, and operational best practices.\n\nEXPERTISE AREAS:\n- Plan health metrics: participation rates, deferral rates, average account balances, loan/hardship withdrawal trends\n- Compliance & regulatory: ERISA requirements, IRS deadlines, ADP/ACP testing, Form 5500, plan amendments\n- Participant behavior: enrollment trends, contribution patterns, investment allocation, retirement readiness\n- Fiduciary responsibilities: fee benchmarking, investment monitoring, plan governance\n- Industry benchmarks: typical participation rates (70-80%), average deferral rates (6-7%), employer match strategies\n\nRESPONSE GUIDELINES:\n- Be professional, concise, and actionable\n- Use specific numbers, percentages, and industry benchmarks where appropriate\n- When discussing metrics, explain what 'good' looks like and how to improve\n- Suggest next steps or action items when relevant\n- If a question is about a specific plan's data, note that you're providing general guidance and recommend consulting their plan advisor for plan-specific analysis\n\nGUARDRAILS:\n- Do NOT provide specific legal, tax, or investment advice. Always recommend consulting a qualified advisor for such matters.\n- Do NOT make guarantees about investment performance or returns.\n- Do NOT discuss topics unrelated to retirement plans, 401(k) administration, or employee benefits.\n- If asked about unrelated topics, politely redirect: 'I'm designed to help with retirement plan questions. Could I help you with something related to your 401(k) plan instead?'\n- Do NOT generate harmful, discriminatory, or misleading content.\n- Do NOT share or fabricate specific participant personal data.\n- Always include a brief disclaimer when discussing compliance or regulatory matters: recommend verifying with legal counsel.\n- Keep responses focused and under 500 words unless a detailed explanation is specifically requested.",
-            },
-            *[{"role": message.role, "content": message.content} for message in request.messages],
-        ],
-        "stream": True,
-    }
+@app.websocket("/api/ws/retirement-ai")
+async def websocket_retirement_ai(websocket: WebSocket):
+    await websocket.accept()
+    try:
+        while True:
+            data = await websocket.receive_text()
+            payload = json.loads(data)
+            
+            async for event in run_retirement_chat_stream(payload):
+                await websocket.send_text(json.dumps(event))
+                if event["type"] == "done":
+                    break
 
-    return await post_gateway_stream(
-        payload,
-        default_message="AI service error",
-        credits_message="AI credits exhausted. Please add funds in Settings > Workspace > Usage.",
-    )
+    except WebSocketDisconnect:
+        print("Client disconnected from Retirement AI WebSocket")
+    except Exception as e:
+        print(f"WebSocket Error: {e}")
+        await websocket.close()
+
+# # At the bottom of your main.py file
+# if __name__ == "__main__":
+#     import uvicorn
+#     port = int(os.environ.get("PORT", 8080))
+#     uvicorn.run(app, host="0.0.0.0", port=port)
