@@ -392,3 +392,16 @@ def save_ai_chat_history(
             # log error as needed
             raise
  
+
+
+# @router.get("/api/get-user-id")
+# def get_user_id(email: str):
+#     with open("user.json") as f:
+#         users = json.load(f)["users"]
+
+#     for user in users:
+#         if user["email"] == email:
+#             print(user["user_id"])
+#             return {"user_id": user["user_id"]}
+
+#     return {"user_id": None}

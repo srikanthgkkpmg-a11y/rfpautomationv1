@@ -165,7 +165,13 @@ export function WhatIfSimulator() {
 
   const fetchSessions = async () => {
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/chat/sessions?user_id=${localStorage.getItem('user_email') || 'anonymous'}`);
+      // const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/chat/sessions?user_id=${localStorage.getItem('user_email') || 'anonymous'}`);
+      const token = localStorage.getItem('auth_token');
+      const userId = localStorage.getItem('user_id');
+      console.log("Fetching sessions for user_id:", userId);
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/sessions?user_id=${userId}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
       if (res.ok) {
         const data = await res.json();
         setSessions(data);
@@ -181,7 +187,13 @@ export function WhatIfSimulator() {
     setMessages([]);
     setHistory([]);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/chat/history/${sessionId}?user_id=${localStorage.getItem('user_email') || 'anonymous'}`);
+      // const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/chat/history/${sessionId}?user_id=${localStorage.getItem('user_email') || 'anonymous'}`);
+      const token = localStorage.getItem('token');
+      const userId = localStorage.getItem('user_id');
+      console.log("Loading history for user_id:", userId);
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/history/${sessionId}?user_id=${userId}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
       if (res.ok) {
         const historyData = await res.json();
         // Transform history into messages format if needed
@@ -241,12 +253,13 @@ export function WhatIfSimulator() {
     const wsUrl = getWsUrl();
     const socket = new WebSocket(wsUrl);
     wsRef.current = socket;
-
+    const userId = localStorage.getItem('user_id');
     socket.onopen = () => {
       socket.send(JSON.stringify({
         query: text,
         thread_id: currentSessionId,
-        user_id: localStorage.getItem('user_email') || 'anonymous',
+        // user_id: localStorage.getItem('user_email') || 'anonymous',
+        user_id: userId,
         plan_context: {} 
       }));
     };

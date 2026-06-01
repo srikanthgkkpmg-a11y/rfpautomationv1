@@ -6,6 +6,8 @@ from typing import Any
 import asyncio
 import httpx
 from dotenv import load_dotenv
+from contextlib import asynccontextmanager
+
 
 # Load environment variables before any local imports that initialize the database
 load_dotenv(Path(__file__).parent.parent / ".env")
@@ -141,6 +143,23 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
+    user_id: str
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Lifespan context manager for startup/shutdown tasks"""
+    origins = get_allowed_origins()
+    print("\n" + "=" * 60)
+    print("CORS Configuration:")
+    if origins == ["*"]:
+        print("  ALLOWED_ORIGINS: * (All origins allowed)")
+    else:
+        print("  ALLOWED_ORIGINS:")
+        for origin in origins:
+            print(f"    - {origin}")
+    print("=" * 60 + "\n")
+    yield
 
 
 app = FastAPI(title="Plan Navigator API", version="1.0.0")
@@ -379,7 +398,9 @@ async def retirement_ai(request: ChatRequest):
     payload = {
         "query": request.messages[-1].content if request.messages else "",
         "thread_id": "default", # SSE endpoint typically doesn't track sessions like WS
-        "user_id": "anonymous"
+        # "user_id": "anonymous"
+        "user_id": request.user_id
+
     }
 
     async def event_stream():

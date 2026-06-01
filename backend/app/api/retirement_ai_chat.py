@@ -9,6 +9,23 @@ from .rag import get_rag_answer #, rag_model
 from .what_if_sim_agents import orchestrator_instance
 from google.cloud import aiplatform
 
+
+def get_user_id(email: str):
+    file_path = "/home/vitthalraol_kpmg/plnv-v1/users.json"
+
+    with open(file_path) as f:
+        users = json.load(f)["users"]
+
+    for user in users:
+        if user["email"] == email:
+            print("✅ Found user_id:", user["user_id"])
+            return {"user_id": user["user_id"]}
+
+    print("❌ User not found for email:", email)
+    return {"user_id": None}
+
+
+
 async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[Dict[str, Any], None]:
     """
     Specialized service for Retirement AI that handles RAG, persona-driven synthesis,
@@ -17,7 +34,13 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
     try:
         query = payload.get("query", "")
         thread_id = payload.get("thread_id", "default")
-        user_id = payload.get("user_id", "anonymous")
+        # user_id = payload.get("user_id", "anonymous")
+        email_id = payload.get("user_id")
+        user_id = get_user_id(email_id)["user_id"]
+        # print("final user_id", user_id)
+        plan_id = payload.get("plan_id", "PLAN-2026-0001")
+        # print("payload", payload)
+        # 0. Initialize the LangChain LLM early to ensure readiness
         plan_id = payload.get("plan_id", "PLAN-2026-0001")
 
         # 0. Initialize the LangChain LLM early to ensure readiness

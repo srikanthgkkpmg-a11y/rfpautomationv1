@@ -41,9 +41,31 @@ export const RetirementAI: React.FC = () => {
     fetchSessions().catch(err => console.error("Failed to load sessions:", err));
   }, []);
 
+  
+  // ✅ Store user_id from JWT into localStorage
+  useEffect(() => {
+    const token = localStorage.getItem("auth_token");
+
+    if (token && !localStorage.getItem("user_id")) {
+      try {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        const email = payload.email;
+
+        if (email) {
+          localStorage.setItem("user_id", email);
+          console.log("✅ user_id stored:", email);
+        }
+      } catch (err) {
+        console.error("❌ Failed to decode token", err);
+      }
+    }
+  }, []);
   const fetchSessions = async () => {
     const token = localStorage.getItem('token');
-    const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/sessions`, {
+    // const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/sessions`, {
+    const userId = localStorage.getItem('user_id');
+    console.log("Fetching sessions for user_id:", userId);
+    const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/sessions?user_id=${userId}`, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
     if (res.ok) setSessions(await res.json());
@@ -53,7 +75,10 @@ export const RetirementAI: React.FC = () => {
     setIsLoading(true);
     setCurrentSessionId(sid);
     const token = localStorage.getItem('token');
-    const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/history/${sid}`, {
+    // const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/history/${sid}`, {
+    const userId = localStorage.getItem('user_id');
+    console.log("Loading history for user_id:", userId);
+    const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/history/${sid}?user_id=${userId}`, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
     if (res.ok) {
@@ -170,6 +195,7 @@ export const RetirementAI: React.FC = () => {
     let assistantSources: Source[] = [];
     typingQueue.current = "";
     assistantContentRef.current = "";
+    const userId = localStorage.getItem('user_id');
 
     // Add initial empty assistant message to chat
     setMessages(prev => [...prev, { role: "assistant", content: "" }]);
@@ -179,7 +205,8 @@ export const RetirementAI: React.FC = () => {
       socket.send(JSON.stringify({ 
         query: userQuestion,
         thread_id: currentSessionId,
-        user_id: localStorage.getItem('user_email') || 'anonymous'
+        // user_id: localStorage.getItem('user_email') || 'anonymous'
+        user_id: userId
       }));
     };
 

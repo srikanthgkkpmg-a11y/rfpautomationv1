@@ -18,9 +18,28 @@ import asyncio
 from .rag import get_rag_answer
 from ..model.llm_setup import invoke_llm_json, AI_MODEL
 from dotenv import load_dotenv
+from ..db.db import engine
+
 load_dotenv()
 
 router = APIRouter()
+
+
+def get_user_id(email: str):
+    file_path = "/home/vitthalraol_kpmg/plnv-v1/users.json"
+
+    with open(file_path) as f:
+        users = json.load(f)["users"]
+
+    for user in users:
+        if user["email"] == email:
+            print("✅ Found user_id:", user["user_id"])
+            return {"user_id": user["user_id"]}
+
+    print("❌ User not found for email:", email)
+    return {"user_id": None}
+
+
 
 # Define the state structure
 class AgentState(TypedDict):
@@ -56,6 +75,7 @@ class LangGraphOrchestrator:
 
         if db_url:
             self.engine = create_engine(db_url)
+            # self.engine = engine
         elif instance_connection_name:
             db_user = os.getenv("DB_USER", "postgres")
             db_pass = os.getenv("DB_PASSWORD", "")
@@ -498,7 +518,9 @@ class LangGraphOrchestrator:
         return [{"title": "Increase Auto-enrollment", "impact": "High"}]
 
     def _extract_user_id(self, query: str) -> str:
-        match = re.search(r"(?:user|participant|id)\s*(\w+)", query, re.IGNORECASE)
+        # match = re.search(r"(?:user|participant|id)\s*(\w+)", query, re.IGNORECASE)
+        match = re.search(r"(?:user|participant|id)\s*([a-f0-9\-]{36}|[a-f0-9\-]+|\w+)", query, re.IGNORECASE)
+
         return match.group(1) if match else None
 
     def _load_history_from_db(self, session_id: str, user_id: str) -> list:
@@ -514,12 +536,47 @@ class LangGraphOrchestrator:
         return history
 
     def _save_interaction_to_db(self, state: Dict[str, Any], session_id: str):
-        if session_id == "default": return
+        if session_id == "default": 
+            return
+        
+        # model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-pro")
+
         try:
-            query = text("INSERT INTO ai_chat_history (user_id, session_id, feature, rag_query, answer, created_at) VALUES (:uid, :sid, :f, :q, :a, NOW())")
+        #     query = text("INSERT INTO ai_chat_history (user_id, session_id, feature, rag_query, answer, created_at) VALUES (:uid, :sid, :f, :q, :a, NOW())")
+        #     with self.engine.begin() as conn:
+        #         conn.execute(query, {"uid": state.get("user_id", "anonymous"), "sid": session_id, "f": "what_if", "q": state["query"], "a": state["final_response"]})
+        # except: pass
+
+            user_id = state.get("user_id") or "anonymous"
+            # input_tokens = llm.get_num_tokens(system_prompt + query + json.dumps(history))
+            # output_tokens = llm.get_num_tokens(full_response)
+            
+            input_tokens = state.get("input_tokens", 0)   # ✅ default 0
+            output_tokens = state.get("output_tokens", 0) # ✅ default 0
+
+
+            print("✅ Saving to DB user_id:", user_id)
+            print("✅ Tokens:", input_tokens, output_tokens)
+
+            query = text("""
+                INSERT INTO ai_chat_history 
+                (user_id, session_id, feature, rag_query, answer, input_tokens, output_tokens, created_at) 
+                VALUES (:uid, :sid, :f, :q, :a, :in_t, :out_t, NOW())
+            """)
+
             with self.engine.begin() as conn:
-                conn.execute(query, {"uid": state.get("user_id", "anonymous"), "sid": session_id, "f": "what_if", "q": state["query"], "a": state["final_response"]})
-        except: pass
+                conn.execute(query, {
+                    "uid": user_id,
+                    "sid": session_id,
+                    "f": "what_if",
+                    "q": state.get("query", ""),
+                    "a": state.get("final_response", ""),
+                    "in_t": input_tokens,
+                    "out_t": output_tokens
+                })
+
+        except Exception as e:
+            print("❌ DB Save Error:", e)
 
 orchestrator_instance = LangGraphOrchestrator({})
 
@@ -532,7 +589,17 @@ async def websocket_what_if_simulator(websocket: WebSocket):
             payload = json.loads(data)
             query = payload.get("query")
             thread_id = payload.get("thread_id", "simulation_session")
-            user_id = payload.get("user_id", "anonymous")
+            # user_id = payload.get("user_id", "anonymous")
+            user_identifier = payload.get("user_id")  # email or uuid
+
+            if user_identifier and "@" in user_identifier:
+                # ✅ Convert email → UUID
+                user_lookup = get_user_id(user_identifier)
+                user_id = user_lookup.get("user_id") or "anonymous"
+            else:
+                user_id = user_identifier or "anonymous"
+
+            print("✅ Final user_id used:", user_id)
             plan_context = payload.get("plan_context", {})
 
             history = orchestrator_instance._load_history_from_db(thread_id, user_id)
