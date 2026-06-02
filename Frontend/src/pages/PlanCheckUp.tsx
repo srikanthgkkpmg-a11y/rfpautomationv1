@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { API_BASE } from "../lib/dataApi";
+import { useFilters } from "../features/filters/FilterContext";
 
 interface CheckupItem {
   testId: string;
@@ -38,6 +39,7 @@ export function PlanCheckUp() {
     pass: false,
   });
   const [loading, setLoading] = useState(true);
+  const { activePlanIds } = useFilters();
 
   const toggleSection = (key: string) =>
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -55,8 +57,13 @@ export function PlanCheckUp() {
       .finally(() => setLoading(false));
   }, []);
 
+  const visibleItems = useMemo(
+    () => (activePlanIds.size > 0 ? items.filter((i) => activePlanIds.has(i.planId)) : items),
+    [items, activePlanIds]
+  );
+
   /* ✅ SUMMARY CALCULATION (DYNAMIC) */
-  const summary = items.reduce(
+  const summary = visibleItems.reduce(
     (acc, item) => {
       const status = item.resultStatus?.toLowerCase();
 
@@ -69,13 +76,13 @@ export function PlanCheckUp() {
     { fail: 0, warn: 0, pass: 0 }
   );
 
-  const total = items.length || 1;
+  const total = visibleItems.length || 1;
   const healthScore = Math.round((summary.pass / total) * 100);
 
   const STATUS_ORDER: Record<string, number> = { fail: 0, warn: 1, pass: 2 };
   const IMPACT_ORDER: Record<string, number> = { high: 0, medium: 1, low: 2 };
 
-  const sortedItems = [...items].sort((a, b) => {
+  const sortedItems = [...visibleItems].sort((a, b) => {
     const statusA = STATUS_ORDER[a.resultStatus?.toLowerCase() ?? ""] ?? 99;
     const statusB = STATUS_ORDER[b.resultStatus?.toLowerCase() ?? ""] ?? 99;
     if (statusA !== statusB) return statusA - statusB;

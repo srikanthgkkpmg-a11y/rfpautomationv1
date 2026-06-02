@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { API_BASE } from "../lib/dataApi";
 import { DetailDrawer, DrawerSection, KVList } from "../components/DetailDrawer";
+import { useFilters } from "../features/filters/FilterContext";
 
 /* ================= TYPES ================= */
 
@@ -180,6 +181,16 @@ export function OperationsTests() {
   const toggleSection = (key: string) =>
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+
+  const { activePlanIds } = useFilters();
+  const visibleTests = useMemo(
+    () => (activePlanIds.size > 0 ? tests.filter((t) => activePlanIds.has(t.planId)) : tests),
+    [tests, activePlanIds]
+  );
+  const visibleRows = useMemo(
+    () => (activePlanIds.size > 0 ? rows.filter((r) => activePlanIds.has(r.plan_id)) : rows),
+    [rows, activePlanIds]
+  );
   const [detailData, setDetailData]         = useState<{ operations_tests: OperationTest[]; payroll_files: PayrollFile[] } | null>(null);
   const [detailLoading, setDetailLoading]   = useState(false);
   const [detailError, setDetailError]       = useState<string | null>(null);
@@ -232,16 +243,16 @@ export function OperationsTests() {
   if (error)   return <div style={{ padding: "2rem", color: "#ef4444" }}>Error: {error}</div>;
 
   /* Derived counts */
-  const pass  = tests.filter((t) => (t.status ?? "").toLowerCase() === "pass").length;
-  const warn  = tests.filter((t) => (t.status ?? "").toLowerCase() === "warn").length;
-  const fail  = tests.filter((t) => (t.status ?? "").toLowerCase() === "fail").length;
-  const total = tests.length;
+  const pass  = visibleTests.filter((t) => (t.status ?? "").toLowerCase() === "pass").length;
+  const warn  = visibleTests.filter((t) => (t.status ?? "").toLowerCase() === "warn").length;
+  const fail  = visibleTests.filter((t) => (t.status ?? "").toLowerCase() === "fail").length;
+  const total = visibleTests.length;
   const scorePercent  = total ? Math.round((pass / total) * 100) : 0;
   const progressColor = scorePercent >= 75 ? "#22c55e" : scorePercent >= 50 ? "#f59e0b" : "#ef4444";
 
-  const failTests = tests.filter((t) => (t.status ?? "").toLowerCase() === "fail");
-  const warnTests = tests.filter((t) => (t.status ?? "").toLowerCase() === "warn");
-  const passTests = tests.filter((t) => (t.status ?? "").toLowerCase() === "pass");
+  const failTests = visibleTests.filter((t) => (t.status ?? "").toLowerCase() === "fail");
+  const warnTests = visibleTests.filter((t) => (t.status ?? "").toLowerCase() === "warn");
+  const passTests = visibleTests.filter((t) => (t.status ?? "").toLowerCase() === "pass");
 
   return (
     <>
@@ -386,7 +397,7 @@ export function OperationsTests() {
             📄 Recent Payroll Files
           </div>
 
-          {rows.length === 0 ? (
+          {visibleRows.length === 0 ? (
             <div style={{ padding: "1.5rem", color: "#6b7280" }}>No payroll files found.</div>
           ) : (
             <div style={{ overflowX: "auto", overflowY: "auto", maxHeight: "340px" }}>
@@ -411,7 +422,7 @@ export function OperationsTests() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row, i) => (
+                  {visibleRows.map((row, i) => (
                     <tr
                       key={row.id ?? i}
                       onClick={() => setSelectedPlanId(row.plan_id)}

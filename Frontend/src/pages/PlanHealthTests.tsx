@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import React from "react";
 import { API_BASE } from "../lib/dataApi";
 import { DetailDrawer, DrawerSection, KVList } from "../components/DetailDrawer";
+import { useFilters } from "../features/filters/FilterContext";
 
 type TestStatus = "pass" | "warn" | "fail";
 
@@ -73,6 +74,12 @@ export function PlanHealthTests() {
 
   // Detail drawer state
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+
+  const { activePlanIds } = useFilters();
+  const visibleCards = useMemo(
+    () => (activePlanIds.size > 0 ? cards.filter((c) => activePlanIds.has(c.planId)) : cards),
+    [cards, activePlanIds]
+  );
   const [detailData, setDetailData] = useState<PlanHealthResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -158,7 +165,7 @@ export function PlanHealthTests() {
     return () => { cancelled = true; };
   }, [selectedPlanId]);
 
-  const cardCountLabel = `${cards.length} card${cards.length !== 1 ? "s" : ""}`;
+  const cardCountLabel = `${visibleCards.length} card${visibleCards.length !== 1 ? "s" : ""}`;
 
   return (
     <>
@@ -186,14 +193,14 @@ export function PlanHealthTests() {
                 </div>
               )}
 
-              {!loading && !error && cards.length === 0 && (
+              {!loading && !error && visibleCards.length === 0 && (
                 <div style={styles.stateBox}>No plan-health cards available.</div>
               )}
 
-      {!loading && !error && cards.length > 0 && (() => {
-        const pass = cards.filter(c => c.status === "pass").length;
-        const warn = cards.filter(c => c.status === "warn").length;
-        const fail = cards.filter(c => c.status === "fail").length;
+      {!loading && !error && visibleCards.length > 0 && (() => {
+        const pass = visibleCards.filter(c => c.status === "pass").length;
+        const warn = visibleCards.filter(c => c.status === "warn").length;
+        const fail = visibleCards.filter(c => c.status === "fail").length;
         const total = pass + warn + fail;
         const score = total ? Math.round((pass / total) * 100) : 0;
         const passAngle = total ? (pass / total) * 360 : 0;
@@ -227,7 +234,7 @@ export function PlanHealthTests() {
                 { key: "pass", label: "Passing",          bgTint: "#63EBDA", badgeBg: "#E5E5E5", borderAccent: "#098E7E", dotColor: "#098E7E" },
               ] as { key: TestStatus; label: string; bgTint: string; badgeBg: string; borderAccent: string; dotColor: string }[]).map(
                 ({ key, label, bgTint, badgeBg, borderAccent, dotColor }) => {
-                  const sectionCards = cards.filter((c) => c.status === key);
+                  const sectionCards = visibleCards.filter((c) => c.status === key);
                   const isOpen = openSections[key];
                   return (
                     <div key={key} style={styles.section}>

@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { API_BASE } from "../lib/dataApi";
+import { useFilters } from "../features/filters/FilterContext";
 
 interface CampaignRow {
   id: string | number;
@@ -76,6 +77,12 @@ export function ParticipantEducation() {
     };
   }, []);
 
+  const { activePlanIds } = useFilters();
+  const visibleRows = useMemo(
+    () => (activePlanIds.size > 0 ? rows.filter((r) => activePlanIds.has(r.plan_id)) : rows),
+    [rows, activePlanIds]
+  );
+
   if (loading) {
     return (
       <div style={{ padding: "2rem", color: "#6b7280" }}>Loading participant education campaigns...</div>
@@ -94,7 +101,7 @@ export function ParticipantEducation() {
         <div>
           <h1 style={styles.title}>Participant Education Campaigns</h1>
           <p style={styles.subtitle}>
-            Plans scanned: <strong>{planCount}</strong> — {rows.length} record{rows.length !== 1 ? "s" : ""}
+            Plans scanned: <strong>{planCount}</strong> — {visibleRows.length} record{visibleRows.length !== 1 ? "s" : ""}
           </p>
         </div>
       </header>
@@ -103,7 +110,7 @@ export function ParticipantEducation() {
         <div style={styles.mainArea}>
           <div style={styles.scrollArea}>
             <div style={styles.contentContainer}>
-              {rows.length === 0 ? (
+              {visibleRows.length === 0 ? (
                 <p style={{ color: "#64748b" }}>No campaigns found.</p>
               ) : (
                 <div style={styles.tableWrapper}>
@@ -118,7 +125,7 @@ export function ParticipantEducation() {
                       </tr>
                     </thead>
                     <tbody>
-                      {(showAll ? rows : rows.slice(0, 8)).map((row, i) => (
+                      {(showAll ? visibleRows : visibleRows.slice(0, 8)).map((row, i) => (
                         <tr
                           key={`${row.plan_id}-${row.id ?? i}`}
                           style={{

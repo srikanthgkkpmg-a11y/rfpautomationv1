@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { API_BASE } from "../lib/dataApi";
+import { useFilters } from "../features/filters/FilterContext";
 
 interface DocumentRow {
   id: string | number;
@@ -32,6 +33,8 @@ export function Documents() {
   const [typeFilter, setTypeFilter] = useState("");
   const [showAll, setShowAll] = useState(false);
 
+  const { activePlanIds } = useFilters();
+
   const typeOptions = useMemo(() => {
     const types = rows
       .map((row) => row.type)
@@ -40,15 +43,16 @@ export function Documents() {
   }, [rows]);
 
   const filteredRows = useMemo(() => {
+    const baseRows = activePlanIds.size > 0 ? rows.filter((r) => activePlanIds.has(r.planId)) : rows;
     const q = query.trim().toLowerCase();
-    return rows.filter((row) => {
+    return baseRows.filter((row) => {
       const name = (row.name ?? "").trim().toLowerCase();
       const type = (row.type ?? "").toLowerCase();
       const matchesQuery = !q || name.startsWith(q);
       const matchesType = !typeFilter || type === typeFilter.toLowerCase();
       return matchesQuery && matchesType;
     });
-  }, [query, typeFilter, rows]);
+  }, [query, typeFilter, rows, activePlanIds]);
 
   useEffect(() => {
     let cancelled = false;

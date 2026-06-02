@@ -69,6 +69,46 @@ def get_all_plans():
         if conn:
             conn.close()
 
+# ==========================================
+#  GET /plans/details 
+# ==========================================
+
+@router.get("/plans/details", response_model=list[models.PlanSchema])
+def get_plans_details():
+    print("📡 API_HIT: GET /plans/details")
+    conn, cursor = None, None
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT
+                plan_id,
+                sponsor_id,
+                name,
+                plan_type,
+                effective_date,
+                record_keeper,
+                eligible_employees,
+                total_participants,
+                last_updated
+            FROM plans
+            ORDER BY plan_id
+            """
+        )
+        plans = fetch_as_dict(cursor)
+        return plans
+    except psycopg2.OperationalError as e:
+        print(f"❌ DB_OPERATIONAL_ERROR: {e}")
+        raise HTTPException(status_code=503, detail=f"Database unavailable: {str(e)}")
+    except Exception as e:
+        print(f"❌ API_ERROR: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 # ==========================================
 #  GET /documents  (all documents, single query)

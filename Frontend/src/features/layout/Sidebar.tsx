@@ -1,6 +1,7 @@
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { isAdminEmail } from "../../lib/user";
+import { useFilters, SPONSORS } from "../filters/FilterContext";
 
 const links = [
   { to: "/plan-checkup", label: "Plan Check-Up" },
@@ -18,6 +19,8 @@ const links = [
 export function Sidebar() {
   const { state } = useAuth();
   const isAdmin = isAdminEmail(state.user?.email);
+  const { selectedSponsor, setSelectedSponsor, selectedPlanType, setSelectedPlanType, planTypes } =
+    useFilters();
 
   const visibleLinks = links.filter((link) => {
     if (!isAdmin && ["/usage", "/data-schema"].includes(link.to)) {
@@ -28,11 +31,37 @@ export function Sidebar() {
 
   return (
     <aside className="sidebar-shell">
-      <div className="sidebar-brand">
-        <div className="brand-icon">PS</div>
-        <div>
-          <strong>Plan Sponsor</strong>
-          <span>Plan Sponsor 401(k) Plan</span>
+      <div className="sidebar-filters">
+        <div className="filter-group">
+          <label className="filter-label">Sponsor</label>
+          <select
+            className="filter-select"
+            value={selectedSponsor ?? ""}
+            onChange={(e) => setSelectedSponsor(e.target.value || null)}
+          >
+            <option value="">All Sponsors</option>
+            {SPONSORS.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="filter-group">
+          <label className="filter-label">Plan Type</label>
+          <select
+            className="filter-select"
+            value={selectedPlanType ?? ""}
+            onChange={(e) => setSelectedPlanType(e.target.value || null)}
+          >
+            <option value="">All Plan Types</option>
+            {planTypes.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

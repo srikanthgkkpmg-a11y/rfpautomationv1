@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type React from "react";
 import { API_BASE } from "../lib/dataApi";
+import { useFilters } from "../features/filters/FilterContext";
 
 interface RecommendationItem {
   id: string;
@@ -66,8 +67,14 @@ export function Recommendations() {
     };
   }, []);
 
+  const { activePlanIds } = useFilters();
+
   const categories = Array.from(new Set(cards.map((c) => c.category).filter(Boolean))).sort();
-  const filtered = filter === "all" ? cards : cards.filter((c) => c.category === filter);
+  const planFiltered = useMemo(
+    () => (activePlanIds.size > 0 ? cards.filter((c) => activePlanIds.has(c.planId)) : cards),
+    [cards, activePlanIds]
+  );
+  const filtered = filter === "all" ? planFiltered : planFiltered.filter((c) => c.category === filter);
   const IMPACT_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
   const EFFORT_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
 

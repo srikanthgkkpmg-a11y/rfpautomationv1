@@ -4,6 +4,7 @@ import { ProtectedRoute } from "./features/auth/ProtectedRoute";
 import { LoginPage } from "./features/auth/LoginPage";
 import { Header } from "./features/layout/Header";
 import { Sidebar } from "./features/layout/Sidebar";
+import { FilterProvider } from "./features/filters/FilterContext";
 import { PlanCheckUp } from "./pages/PlanCheckUp";
 import { PlanHealthTests } from "./pages/PlanHealthTests";
 import { OperationsTests } from "./pages/OperationsTests";
@@ -22,34 +23,36 @@ function ProtectedLayout() {
   const isAdmin = isAdminEmail(state.user?.email);
 
   return (
-    <div className="app-container">
-      <Header />
-      <div className="app-shell">
-        <Sidebar />
-        <main className="app-content">
-          <Routes>
-            <Route index element={<PlanCheckUp />} />
-            <Route path="plan-checkup" element={<PlanCheckUp />} />
-            <Route path="plan-health-tests" element={<PlanHealthTests />} />
-            <Route path="operations-tests" element={<OperationsTests />} />
-            <Route path="recommendations" element={<Recommendations />} />
-            <Route path="participant-education" element={<ParticipantEducation />} />
-            <Route path="documents" element={<Documents />} />
-            <Route path="what-if-simulator" element={<WhatIfSimulator />} />
-            <Route path="retirement-ai" element={<RetirementAI />} />
-            <Route
-              path="usage"
-              element={isAdmin ? <Usage /> : <Navigate to="/" replace />}
-            />
-            <Route
-              path="data-schema"
-              element={isAdmin ? <DataSchema /> : <Navigate to="/" replace />}
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
+    <FilterProvider>
+      <div className="app-container">
+        <Header />
+        <div className="app-shell">
+          <Sidebar />
+          <main className="app-content">
+            <Routes>
+              <Route index element={<PlanCheckUp />} />
+              <Route path="plan-checkup" element={<PlanCheckUp />} />
+              <Route path="plan-health-tests" element={<PlanHealthTests />} />
+              <Route path="operations-tests" element={<OperationsTests />} />
+              <Route path="recommendations" element={<Recommendations />} />
+              <Route path="participant-education" element={<ParticipantEducation />} />
+              <Route path="documents" element={<Documents />} />
+              <Route path="what-if-simulator" element={<WhatIfSimulator />} />
+              <Route path="retirement-ai" element={<RetirementAI />} />
+              <Route
+                path="usage"
+                element={isAdmin ? <Usage /> : <Navigate to="/" replace />}
+              />
+              <Route
+                path="data-schema"
+                element={isAdmin ? <DataSchema /> : <Navigate to="/" replace />}
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </main>
+        </div>
       </div>
-    </div>
+    </FilterProvider>
   );
 }
 
