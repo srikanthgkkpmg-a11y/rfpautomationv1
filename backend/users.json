@@ -1,9 +1,46 @@
 {
   "users": [
     {
-      "email": "demo@example.com",
-      "hashed_password": "$pbkdf2-sha256$29000$MgYgZKyV8n4vRQih1DqHMA$9xTfD7nZ0zvQdDAbPS5pNgu95ZAS/j1odhRwggYFZbI",
-      "created_at": "2026-05-07T14:14:41.628158"
+      "email": "test@plannavigator.app",
+      "hashed_password": "$pbkdf2-sha256$29000$611rjfHeOwdAaM1ZC6EUog$AznsLmKwrWi0IdHuFicvyCZZdlC.9zpxKrj3yYUxlyU",
+      "created_at": "2026-05-13T19:42:32.380651",
+      "user_id": "7196b514-4940-4685-b85e-7257f53e8a46"
+    },
+    {
+      "email": "test2@plannavigator.app",
+      "hashed_password": "$pbkdf2-sha256$29000$JsTYu/f.PyekVEqpNYawVg$KUOUnZUKVOKJqfnkhsJAzNcwSm/ig6KFRJEcRfSPPZg",
+      "created_at": "2026-05-13T19:45:40.844324",
+      "user_id":"c3899683-c6b4-4027-9350-02b9a69be68d"
+    },
+    {
+      "email": "sunidhi3@plannavigator.app",
+      "hashed_password": "$pbkdf2-sha256$29000$n3OuVYoxRmjtfW.NUeq9Vw$2XLZkSO5HgXj9kn6aWFOkL8WGHRVvHUGGXs4HA2ZP7Q",
+      "created_at": "2026-05-13T19:46:17.243715",
+      "user_id": "f55bbb45-cffe-44e6-b66a-5c7cdefc7169"
+    },
+    {
+      "email": "sunidhi@normal.com",
+      "hashed_password": "$pbkdf2-sha256$29000$J8S4N6a0llIKwThH6F1rrQ$EFptqxRZmssxkfn57MeuhrZ287FXAOiYhI8oAinoqYU",
+      "created_at": "2026-05-13T19:51:25.111570",
+      "user_id":"da86f374-8f13-4ec3-a612-82e66b98ba80"
+    },
+    {
+      "email": "user@example.com",
+      "hashed_password": "$pbkdf2-sha256$29000$ndNaC8GYc05J6Z0TAsCYEw$Z2kFUdd2bU18gTkgQxkgsda7Dueq/M0x8buix3EZXXg",
+      "created_at": "2026-05-14T23:49:04.786977",
+      "user_id": "de3f6b89-2aad-408b-8dad-06261dba9e84"
+    },
+    {
+      "email": "user@mail.com",
+      "hashed_password": "$pbkdf2-sha256$29000$mzMGYEzJWavVuneu1VrLmQ$XzplrOdc33DBoNMfKjezhoeR7W.LuBQs3I2PFRpxQtg",
+      "created_at": "2026-05-15T02:04:32.154918",
+      "user_id": "1e4b83d9-6b95-4ef4-88e2-f7d417e9177e"
+    },
+    {
+      "email": "user1@example.com",
+      "hashed_password": "$pbkdf2-sha256$29000$FYJw7l0LYUxJaS1ljHHO2Q$sHqsF69KBUzITKa7IxQkPwN/9FK6zL2yz8qEbFYTXlA",
+      "created_at": "2026-05-15T02:14:52.913218",
+      "user_id": "47eaf63e-3d38-4bde-b748-ab05c3121238"
     }
   ]
 }
