@@ -2,6 +2,7 @@ import json
 import os
 import asyncio
 from typing import List, Dict, Any, AsyncGenerator
+from pathlib import Path
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 from langchain_core.prompts import ChatPromptTemplate
@@ -11,7 +12,8 @@ from google.cloud import aiplatform
 
 
 def get_user_id(email: str):
-    file_path = "/home/vitthalraol_kpmg/plnv-v1/users.json"
+    # Dynamically locate users.json relative to this file's directory (3 levels up to project root)
+    file_path = Path(__file__).resolve().parents[3] / "users.json"
 
     with open(file_path) as f:
         users = json.load(f)["users"]

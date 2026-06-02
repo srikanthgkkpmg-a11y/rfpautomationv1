@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from typing import TypedDict, Annotated, List, Any, Dict, Optional, Tuple, AsyncGenerator
 import re
 from langgraph.graph import StateGraph, END
@@ -26,7 +27,8 @@ router = APIRouter()
 
 
 def get_user_id(email: str):
-    file_path = "/home/vitthalraol_kpmg/plnv-v1/users.json"
+    # Dynamically locate users.json relative to this file's directory (3 levels up to project root)
+    file_path = Path(__file__).resolve().parents[3] / "users.json"
 
     with open(file_path) as f:
         users = json.load(f)["users"]
