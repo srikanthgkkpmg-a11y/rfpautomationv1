@@ -35,6 +35,8 @@ steps:
       - '--allow-unauthenticated'
       - '--port'
       - '8080'
+      - '--set-env-vars'
+      - 'GEMINI_API_KEY=${_GEMINI_API_KEY}'
     id: 'deploy-backend'
   
   # Deploy Frontend with correct port
