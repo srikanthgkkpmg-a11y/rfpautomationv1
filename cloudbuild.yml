@@ -55,4 +55,7 @@ steps:
           --set-env-vars REACT_APP_BACKEND_URL=$$BACKEND_URL
     waitFor: ['deploy-backend']
 
+substitutions:
+  _GEMINI_API_KEY: 'AQ.Ab8RN6I6yK17IzgE-brecT2o6-Ph7bDEZugfkMYOQXh3wG-hDg'  # This will be overridden in trigger
+
 timeout: '1200s'
