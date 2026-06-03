@@ -44,7 +44,7 @@ from .api.what_if_sim_agents import router as agents_router
 from .api.retirement_ai_chat import run_retirement_chat_stream
 
 AI_GATEWAY_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-AI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-pro")
+AI_MODEL = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
 
 
 def get_allowed_origins() -> list[str]:
