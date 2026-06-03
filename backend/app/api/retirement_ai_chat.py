@@ -53,7 +53,7 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
         plan_id = payload.get("plan_id", "PLAN-2026-0001")
 
         # 0. Initialize the LangChain LLM early to ensure readiness
-        model_name = os.getenv("GEMINI_MODEL", "gemigemini-1.5-flash")
+        model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
         llm = ChatGoogleGenerativeAI(
             model=model_name,
             google_api_key=os.getenv("GEMINI_API_KEY"),
