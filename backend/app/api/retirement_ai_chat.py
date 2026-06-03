@@ -37,9 +37,15 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
     try:
         query = payload.get("query", "")
         thread_id = payload.get("thread_id", "default")
-        # user_id = payload.get("user_id", "anonymous")
         email_id = payload.get("user_id")
-        user_id = get_user_id(email_id)["user_id"]
+
+        # Resolve user_id with fallback to anonymous
+        user_id = "anonymous"
+        if email_id and "@" in str(email_id):
+            user_lookup = get_user_id(email_id)
+            if user_lookup.get("user_id"):
+                user_id = user_lookup["user_id"]
+
         # print("final user_id", user_id)
         plan_id = payload.get("plan_id", "PLAN-2026-0001")
         # print("payload", payload)

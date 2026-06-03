@@ -195,14 +195,14 @@ export const RetirementAI: React.FC = () => {
     let assistantSources: Source[] = [];
     typingQueue.current = "";
     assistantContentRef.current = "";
-    const userId = localStorage.getItem('user_id');
+    const userId = localStorage.getItem('user_id') || 'anonymous';
 
     // Add initial empty assistant message to chat
     setMessages(prev => [...prev, { role: "assistant", content: "" }]);
     setIsLoading(true);
 
     socket.onopen = () => {
-      socket.send(JSON.stringify({ 
+      socket.send(JSON.stringify({
         query: userQuestion,
         thread_id: currentSessionId,
         // user_id: localStorage.getItem('user_email') || 'anonymous'
