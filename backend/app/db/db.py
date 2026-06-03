@@ -92,6 +92,7 @@ def init_connection_pool():
     return engine
 
 engineSQL = init_connection_pool()
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engineSQL)
 print("Cloud SQL connection initialized successfully", flush=True)
 
