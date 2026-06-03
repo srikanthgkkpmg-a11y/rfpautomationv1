@@ -166,7 +166,7 @@ export const RetirementAI: React.FC = () => {
       if (!apiBase.startsWith('http')) {
         let origin = window.location.origin.replace(/\/$/, "");
         
-        // CloudShell Hack: If we are on port 5173 (frontend), swap to 8000 (backend)
+        // CloudShell Hack: If we are on port 5173 (frontend), swap to 8080 (backend)
         if (origin.includes('5173-cs-')) {
           origin = origin.replace('5173-cs-', '8000-cs-');
         }

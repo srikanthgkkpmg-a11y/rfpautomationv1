@@ -239,8 +239,8 @@ export function WhatIfSimulator() {
       let apiBase = import.meta.env.VITE_API_BASE_URL || window.location.origin;
       if (!apiBase.startsWith('http')) {
         let origin = window.location.origin.replace(/\/$/, "");
-        if (origin.includes('5173-cs-')) {
-          origin = origin.replace('5173-cs-', '8000-cs-');
+        if (origin.includes('5173-cs-')) { // CloudShell Hack: If we are on port 5173 (frontend), swap to 8080 (backend)
+          origin = origin.replace('5173-cs-', '8080-cs-');
         }
         apiBase = `${origin}${apiBase.startsWith('/') ? '' : '/'}${apiBase}`;
       }
