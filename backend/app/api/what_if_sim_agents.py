@@ -20,6 +20,8 @@ from .rag import get_rag_answer
 from ..model.llm_setup import invoke_llm_json, AI_MODEL
 from dotenv import load_dotenv
 from ..db.db import engine
+from .rag import save_ai_chat_history
+from ..db.db import engineSQL as engine
 
 load_dotenv()
 
@@ -538,47 +540,68 @@ class LangGraphOrchestrator:
         except: pass
         return history
 
-    def _save_interaction_to_db(self, state: Dict[str, Any], session_id: str):
-        if session_id == "default": 
-            return
+    # def _save_interaction_to_db(self, state: Dict[str, Any], session_id: str):
+    #     if session_id == "default": 
+    #         return
         
-        # model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-pro")
+    #     # model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-pro")
 
-        try:
-        #     query = text("INSERT INTO ai_chat_history (user_id, session_id, feature, rag_query, answer, created_at) VALUES (:uid, :sid, :f, :q, :a, NOW())")
-        #     with self.engine.begin() as conn:
-        #         conn.execute(query, {"uid": state.get("user_id", "anonymous"), "sid": session_id, "f": "what_if", "q": state["query"], "a": state["final_response"]})
-        # except: pass
+    #     try:
+    #     #     query = text("INSERT INTO ai_chat_history (user_id, session_id, feature, rag_query, answer, created_at) VALUES (:uid, :sid, :f, :q, :a, NOW())")
+    #     #     with self.engine.begin() as conn:
+    #     #         conn.execute(query, {"uid": state.get("user_id", "anonymous"), "sid": session_id, "f": "what_if", "q": state["query"], "a": state["final_response"]})
+    #     # except: pass
 
-            user_id = state.get("user_id") or "anonymous"
-            # input_tokens = llm.get_num_tokens(system_prompt + query + json.dumps(history))
-            # output_tokens = llm.get_num_tokens(full_response)
+    #         user_id = state.get("user_id") or "anonymous"
+    #         # input_tokens = llm.get_num_tokens(system_prompt + query + json.dumps(history))
+    #         # output_tokens = llm.get_num_tokens(full_response)
             
-            input_tokens = state.get("input_tokens", 0)   # ✅ default 0
-            output_tokens = state.get("output_tokens", 0) # ✅ default 0
+    #         input_tokens = state.get("input_tokens", 0)   # ✅ default 0
+    #         output_tokens = state.get("output_tokens", 0) # ✅ default 0
 
 
-            print("✅ Saving to DB user_id:", user_id)
-            print("✅ Tokens:", input_tokens, output_tokens)
+    #         print("✅ Saving to DB user_id:", user_id)
+    #         print("✅ Tokens:", input_tokens, output_tokens)
 
-            query = text("""
-                INSERT INTO ai_chat_history 
-                (user_id, session_id, feature, rag_query, answer, input_tokens, output_tokens, created_at) 
-                VALUES (:uid, :sid, :f, :q, :a, :in_t, :out_t, NOW())
-            """)
+    #         query = text("""
+    #             INSERT INTO ai_chat_history 
+    #             (user_id, session_id, feature, rag_query, answer, input_tokens, output_tokens, created_at) 
+    #             VALUES (:uid, :sid, :f, :q, :a, :in_t, :out_t, NOW())
+    #         """)
 
-            with self.engine.begin() as conn:
-                conn.execute(query, {
-                    "uid": user_id,
-                    "sid": session_id,
-                    "f": "what_if",
-                    "q": state.get("query", ""),
-                    "a": state.get("final_response", ""),
-                    "in_t": input_tokens,
-                    "out_t": output_tokens
-                })
+    #         with self.engine.begin() as conn:
+    #             conn.execute(query, {
+    #                 "uid": user_id,
+    #                 "sid": session_id,
+    #                 "f": "what_if",
+    #                 "q": state.get("query", ""),
+    #                 "a": state.get("final_response", ""),
+    #                 "in_t": input_tokens,
+    #                 "out_t": output_tokens
+    #             })
 
+    #     except Exception as e:
+    #         print("❌ DB Save Error:", e)
+
+    def _save_interaction_to_db(self, state: Dict[str, Any], session_id: str):
+        if session_id == "default":
+            return
+        try:
+            user_id = state.get("user_id") or "anonymous"
+            input_tokens = state.get("input_tokens", 0)
+            output_tokens = state.get("output_tokens", 0)
+ 
+            save_ai_chat_history(
+                user_id=user_id,
+                session_id=session_id,
+                feature="what_if",
+                rag_query=state.get("query", ""),
+                answer=state.get("final_response", ""),
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
         except Exception as e:
+            # keep your non-failing behavior in WS flow
             print("❌ DB Save Error:", e)
 
 orchestrator_instance = LangGraphOrchestrator({})
