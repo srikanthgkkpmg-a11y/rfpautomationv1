@@ -13,7 +13,8 @@ from google.cloud import aiplatform
 
 def get_user_id(email: str):
     # Dynamically locate users.json relative to this file's directory (3 levels up to project root)
-    file_path = Path(__file__).resolve().parents[3] / "users.json"
+    file_path = Path(__file__).resolve().parents[2] / "users.json"
+    print(f"file_path in Retirement AI::{file_path}")
 
     with open(file_path) as f:
         users = json.load(f)["users"]
