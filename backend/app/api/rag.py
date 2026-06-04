@@ -147,7 +147,7 @@ def _get_model() -> Any:
             "Run: pip install --upgrade 'google-cloud-aiplatform>=1.62.0'"
         ) from exc
 
-    
+    vertexai.init(project=PROJECT_ID, location=LOCATION)
 
     rag_corpus = rag.get_corpus(name=CORPUS_RESOURCE_NAME)
 
@@ -171,11 +171,26 @@ def _get_model() -> Any:
         "If the retrieved context does not contain the answer, reply exactly: Document not found."
     )
 
-    _rag_model = GenerativeModel(
-        model_name="gemini-1.5-pro",
-        tools=[rag_retrieval_tool],
-        system_instruction=system_instruction,
-    )
+    # Re-initialize for model in us-central1 where Gemini is available
+    vertexai.init(project=PROJECT_ID, location="us-central1")
+
+    try:
+        _rag_model = GenerativeModel(
+            model_name="gemini-2.5-pro",
+            tools=[rag_retrieval_tool],
+            system_instruction=system_instruction,
+        )
+        print("✅ Successfully initialized Gemini model in us-central1")
+    except Exception as e:
+        print(f"❌ Failed with gemini-2.5-pro: {e}")
+        # Try older model
+        _rag_model = GenerativeModel(
+            model_name="gemini-1.0-pro",
+            tools=[rag_retrieval_tool],
+            system_instruction=system_instruction,
+        )
+        print("✅ Using gemini-1.0-pro as fallback")
+    
     return _rag_model
 
 
