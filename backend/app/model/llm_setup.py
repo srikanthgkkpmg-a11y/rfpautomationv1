@@ -5,7 +5,7 @@ from typing import Any
 from fastapi.responses import JSONResponse, StreamingResponse
 
 AI_GATEWAY_URL = os.getenv("AI_GATEWAY_URL", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
-AI_MODEL = os.getenv("AI_GATEWAY_MODEL", "gemini-2.5-flash")
+AI_MODEL = os.getenv("AI_GATEWAY_MODEL", "gemini-2.5-pro")
 
 def get_api_key() -> str:
     api_key = os.getenv("GEMINI_API_KEY")
