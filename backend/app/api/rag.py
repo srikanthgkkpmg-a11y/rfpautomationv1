@@ -123,8 +123,8 @@ from ..db.db import SessionLocal, engine
 
 router = APIRouter()
 PROJECT_ID = "adv-lighthouse-plnv"
-LOCATION = "europe-west1"
-CORPUS_ID = "7991637538768945152"
+LOCATION = "europe-west1" ##0604
+CORPUS_ID = "8207810320882728960"
 CORPUS_RESOURCE_NAME = f"projects/{PROJECT_ID}/locations/{LOCATION}/ragCorpora/{CORPUS_ID}"
 import vertexai
 vertexai.init(project=PROJECT_ID, location=LOCATION)
@@ -172,7 +172,7 @@ def _get_model() -> Any:
     )
 
     _rag_model = GenerativeModel(
-        model_name="gemini-2.5-flash",
+        model_name="gemini-1.5-flash",
         tools=[rag_retrieval_tool],
         system_instruction=system_instruction,
     )
