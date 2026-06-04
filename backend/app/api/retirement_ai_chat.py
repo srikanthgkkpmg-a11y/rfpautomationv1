@@ -3,7 +3,9 @@ import os
 import asyncio
 from typing import List, Dict, Any, AsyncGenerator
 from pathlib import Path
-from langchain_google_genai import ChatGoogleGenerativeAI
+# from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_google_vertexai import ChatVertexAI
+import vertexai
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 from langchain_core.prompts import ChatPromptTemplate
 from .rag import get_rag_answer #, rag_model
@@ -52,11 +54,13 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
         # 0. Initialize the LangChain LLM early to ensure readiness
         plan_id = payload.get("plan_id", "PLAN-2026-0001")
 
+        vertexai.init(project="adv-lighthouse-plnv", location="europe-west1")
+
         # 0. Initialize the LangChain LLM early to ensure readiness
         model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-pro")
-        llm = ChatGoogleGenerativeAI(
+        llm = ChatVertexAI(
             model=model_name,
-            google_api_key=os.getenv("GEMINI_API_KEY"),
+            # google_api_key=os.getenv("GEMINI_API_KEY"),
             streaming=True,
             temperature=0.7,
             convert_system_message_to_human=True
