@@ -172,7 +172,7 @@ def _get_model() -> Any:
     )
 
     _rag_model = GenerativeModel(
-        model_name="gemini-2.5-pro",
+        model_name="gemini-1.5-pro",
         tools=[rag_retrieval_tool],
         system_instruction=system_instruction,
     )
