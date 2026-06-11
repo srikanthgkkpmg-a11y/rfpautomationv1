@@ -385,8 +385,8 @@ export function WhatIfSimulator() {
     const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
     let origin = window.location.origin;
 
-    if (origin.includes(':5173')) origin = origin.replace(':5173', ':8000');
-    if (origin.includes('5173-cs-')) origin = origin.replace('5173-cs-', '8000-cs-');
+    if (origin.includes(':5173')) origin = origin.replace(':5173', ':8080');
+    if (origin.includes('5173-cs-')) origin = origin.replace('5173-cs-', '8080-cs-');
 
     let fullBase = "";
     if (apiBase.startsWith('http')) {
