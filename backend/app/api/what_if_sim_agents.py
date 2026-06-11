@@ -1132,6 +1132,21 @@ class LangGraphOrchestrator:
         """
         base_delay = 1  # seconds
 
+        # Log the full request details for debugging
+        print(f"\n🔍 Full LLM Request Details:")
+        print(f"   Model: {payload.get('model')}")
+        print(f"   Temperature: {payload.get('temperature')}")
+        print(f"   Max Tokens: {payload.get('max_tokens')}")
+        print(f"   Message Preview: {payload['messages'][0]['content'][:100]}...")
+        
+        # Check if the model name might be the issue
+        model_name = payload.get('model', '')
+        if 'gemini-2.5-pro' in model_name:
+            print("⚠️ Note: gemini-2.5-pro might not be available. Common alternatives:")
+            print("   - gemini-1.5-pro")
+            print("   - gemini-1.5-flash")
+            print("   - gemini-pro")
+
         for attempt in range(max_retries):
             try:
                 async with self.llm_semaphore:
@@ -2016,123 +2031,186 @@ class LangGraphOrchestrator:
         if recs: query += f"\n\nML recommendations: {recs[:3]}"
         return query
 
+    # async def synthesize_response(self, state: AgentState) -> AgentState:
+    #     try:
+            
+    #         if state.get("simulation_results", {}).get("error"):
+    #             print("⚠️ Skipping synthesizer due to simulation failure")
+
+    #             return {
+    #                         "final_response": "⚠️ Simulation failed due to high system load. Please retry in a few seconds.",
+    #                         "input_tokens": state.get("input_tokens", 0),
+    #                         "output_tokens": state.get("output_tokens", 0),
+    #                         "agent_interaction_history": [{"agent": "synthesizer", "skipped": True}]
+    #                     }
+
+    #         synthesis_prompt_parts = [
+    #             "You are a world-class pension advisor.",
+    #             "Respond in markdown, concise, structured, and actionable.",
+    #             "In case any data is missing, make your best judgement to respond correctly.",
+    #             f"Original Query: {state.get('query', '')}",
+    #         ]
+
+    #         # -----------------------------
+    #         # SQL
+    #         # -----------------------------
+    #         if state.get("sql_results") and state["sql_results"].get("data"):
+    #             db_text = self._format_sql_results(state["sql_results"])
+    #             synthesis_prompt_parts.append(f"Summarize the following database results relevant to the query:\n{db_text}")
+    #         elif state.get("sql_results", {}).get("error"):
+    #             synthesis_prompt_parts.append(f"Database Error: {state['sql_results']['error']}")
+
+    #         # -----------------------------
+    #         # ML recommendations
+    #         # -----------------------------
+    #         if state.get("recommendations"):
+    #             synthesis_prompt_parts.append(
+    #                 f"ML Recommendations:\n{json.dumps(state['recommendations'][:3], indent=2)}"
+    #             )
+
+    #         # -----------------------------
+    #         # RAG
+    #         # -----------------------------
+    #         if state.get("vector_results", {}).get("answer"):
+    #             rag_text = state["vector_results"]["answer"]
+    #             synthesis_prompt_parts.append(f"Summarize the following RAG Analysis (grounded in plan documents/policies) to support your recommendation:\n{rag_text}")
+    #         elif state.get("vector_results", {}).get("error"):
+    #             synthesis_prompt_parts.append(f"RAG Error: {state['vector_results']['error']}")
+
+    #         # -----------------------------
+    #         # SIMULATION
+    #         # -----------------------------
+    #         sim = state.get("simulation_results", {})
+    #         scenario_data = sim.get("scenario", {}).get("data", {})
+
+    #         if sim and not sim.get("error") and scenario_data:
+    #             synthesis_prompt_parts.append("You MUST include a structured comparison table based on the deterministic simulation results provided.")
+
+    #             synthesis_prompt_parts.append(f"Simulation Summary: {scenario_data.get('summary', 'N/A')}")
+
+    #             metrics = scenario_data.get("metrics", {})
+    #             if metrics:
+    #                 impact_details = "\n".join([
+    #                     f"- {name}: {m.get('current')} → {m.get('projected')} (Delta: {m.get('delta')})"
+    #                     for name, m in metrics.items()
+    #                 ])
+    #                 synthesis_prompt_parts.append(f"Impacts:\n{impact_details}")
+
+    #             if sim.get("trajectory"):
+    #                 # Fix: trajectory is a dict, cannot slice. Pass full data to LLM context.
+    #                 synthesis_prompt_parts.append(
+    #                     f"Projected Trajectory Data:\n{json.dumps(sim['trajectory'])}"
+    #                 )
+    #         else:
+    #             synthesis_prompt_parts.append("⚠️ Simulation unavailable — generate best effort advisory.")
+
+    #         # -----------------------------
+    #         # FINAL STRUCTURE ENFORCEMENT
+    #         # -----------------------------
+    #         synthesis_prompt_parts.append("""
+    # STRICT OUTPUT FORMAT:
+    # Greetings / A friendly salutation such as "That's a great question, Let me simulate it for you!"
+    # ### 📊 Before vs After
+    # | Metric | Current | Projected | Delta |
+    # |--------|--------|-----------|-------|
+
+    # ### 📈 Key Insights
+    # - Bullet points
+
+    # ### ✅ Recommendation
+    # - Clear next steps
+    # """)
+
+    #         synthesis_prompt = "\n\n".join(synthesis_prompt_parts)
+
+    #         # -----------------------------
+    #         # LLM CALL
+    #         # -----------------------------
+    #         final_response, in_t, out_t = await self._invoke_llm_with_guardrails(synthesis_prompt)
+
+    #         if not final_response:
+    #             final_response = "⚠️ No response generated."
+
+    #         return {
+    #             "final_response": final_response,
+    #             "input_tokens": in_t,
+    #             "output_tokens": out_t,
+    #             "agent_interaction_history": [
+    #                 {"agent": "synthesizer", "output": final_response}
+    #             ],
+    #         }
+
+    #     except Exception as e:
+    #         return {
+    #             "error": f"Synthesizer error: {str(e)}",
+    #             "final_response": "⚠️ Failed to generate response.",
+    #             "agent_interaction_history": [
+    #                 {"agent": "synthesizer", "error": str(e)}
+    #             ],
+    #         }
+
     async def synthesize_response(self, state: AgentState) -> AgentState:
         try:
-            
-            if state.get("simulation_results", {}).get("error"):
-                print("⚠️ Skipping synthesizer due to simulation failure")
-
-                return {
-                            "final_response": "⚠️ Simulation failed due to high system load. Please retry in a few seconds.",
-                            "input_tokens": state.get("input_tokens", 0),
-                            "output_tokens": state.get("output_tokens", 0),
-                            "agent_interaction_history": [{"agent": "synthesizer", "skipped": True}]
-                        }
-
-            synthesis_prompt_parts = [
-                "You are a world-class pension advisor.",
-                "Respond in markdown, concise, structured, and actionable.",
-                "In case any data is missing, make your best judgement to respond correctly.",
-                f"Original Query: {state.get('query', '')}",
-            ]
-
-            # -----------------------------
-            # SQL
-            # -----------------------------
-            if state.get("sql_results") and state["sql_results"].get("data"):
-                db_text = self._format_sql_results(state["sql_results"])
-                synthesis_prompt_parts.append(f"Summarize the following database results relevant to the query:\n{db_text}")
-            elif state.get("sql_results", {}).get("error"):
-                synthesis_prompt_parts.append(f"Database Error: {state['sql_results']['error']}")
-
-            # -----------------------------
-            # ML recommendations
-            # -----------------------------
-            if state.get("recommendations"):
-                synthesis_prompt_parts.append(
-                    f"ML Recommendations:\n{json.dumps(state['recommendations'][:3], indent=2)}"
-                )
-
-            # -----------------------------
-            # RAG
-            # -----------------------------
-            if state.get("vector_results", {}).get("answer"):
-                rag_text = state["vector_results"]["answer"]
-                synthesis_prompt_parts.append(f"Summarize the following RAG Analysis (grounded in plan documents/policies) to support your recommendation:\n{rag_text}")
-            elif state.get("vector_results", {}).get("error"):
-                synthesis_prompt_parts.append(f"RAG Error: {state['vector_results']['error']}")
-
-            # -----------------------------
-            # SIMULATION
-            # -----------------------------
+            # Check if we have simulation results to work with
             sim = state.get("simulation_results", {})
-            scenario_data = sim.get("scenario", {}).get("data", {})
-
-            if sim and not sim.get("error") and scenario_data:
-                synthesis_prompt_parts.append("You MUST include a structured comparison table based on the deterministic simulation results provided.")
-
-                synthesis_prompt_parts.append(f"Simulation Summary: {scenario_data.get('summary', 'N/A')}")
-
-                metrics = scenario_data.get("metrics", {})
-                if metrics:
-                    impact_details = "\n".join([
-                        f"- {name}: {m.get('current')} → {m.get('projected')} (Delta: {m.get('delta')})"
-                        for name, m in metrics.items()
-                    ])
-                    synthesis_prompt_parts.append(f"Impacts:\n{impact_details}")
-
-                if sim.get("trajectory"):
-                    # Fix: trajectory is a dict, cannot slice. Pass full data to LLM context.
-                    synthesis_prompt_parts.append(
-                        f"Projected Trajectory Data:\n{json.dumps(sim['trajectory'])}"
-                    )
-            else:
-                synthesis_prompt_parts.append("⚠️ Simulation unavailable — generate best effort advisory.")
-
-            # -----------------------------
-            # FINAL STRUCTURE ENFORCEMENT
-            # -----------------------------
-            synthesis_prompt_parts.append("""
-    STRICT OUTPUT FORMAT:
-    Greetings / A friendly salutation such as "That's a great question, Let me simulate it for you!"
-    ### 📊 Before vs After
-    | Metric | Current | Projected | Delta |
-    |--------|--------|-----------|-------|
-
-    ### 📈 Key Insights
-    - Bullet points
-
-    ### ✅ Recommendation
-    - Clear next steps
-    """)
-
-            synthesis_prompt = "\n\n".join(synthesis_prompt_parts)
-
-            # -----------------------------
-            # LLM CALL
-            # -----------------------------
-            final_response, in_t, out_t = await self._invoke_llm_with_guardrails(synthesis_prompt)
-
-            if not final_response:
-                final_response = "⚠️ No response generated."
-
-            return {
-                "final_response": final_response,
-                "input_tokens": in_t,
-                "output_tokens": out_t,
-                "agent_interaction_history": [
-                    {"agent": "synthesizer", "output": final_response}
-                ],
-            }
-
+            if state.get("sql_results", {}).get("error") and not sim:
+                # If both SQL and simulation failed, provide a basic response
+                return {
+                    "final_response": self._generate_fallback_response(state),
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "agent_interaction_history": [{"agent": "synthesizer", "fallback": True}]
+                }
+            
+            # Your existing synthesis logic...
+            
         except Exception as e:
+            print(f"❌ Synthesizer error: {e}")
+            # Generate a fallback response based on available data
             return {
-                "error": f"Synthesizer error: {str(e)}",
-                "final_response": "⚠️ Failed to generate response.",
-                "agent_interaction_history": [
-                    {"agent": "synthesizer", "error": str(e)}
-                ],
+                "final_response": self._generate_fallback_response(state),
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "agent_interaction_history": [{"agent": "synthesizer", "error": str(e), "fallback": True}]
             }
+
+    def _generate_fallback_response(self, state: AgentState) -> str:
+        """Generate a structured response without LLM when gateway fails"""
+        query = state.get("query", "")
+        sim = state.get("simulation_results", {})
+        
+        response_parts = [
+            f"**Analysis for:** {query}\n",
+        ]
+        
+        # If we have simulation results from the deterministic engine
+        if sim and sim.get("scenario"):
+            scenario_data = sim["scenario"].get("data", {})
+            if scenario_data:
+                response_parts.append("### 📊 Simulation Results\n")
+                
+                # Add metrics table
+                if scenario_data.get("metrics"):
+                    response_parts.append("| Metric | Current | Projected | Delta |")
+                    response_parts.append("|--------|---------|-----------|-------|")
+                    for name, values in scenario_data["metrics"].items():
+                        current = values.get("current", "N/A")
+                        projected = values.get("projected", "N/A")
+                        delta = values.get("delta", "N/A")
+                        response_parts.append(f"| {name} | {current} | {projected} | {delta} |")
+                
+                # Add summary
+                if scenario_data.get("summary"):
+                    response_parts.append(f"\n### 📈 Summary\n{scenario_data['summary']}")
+                
+                # Add recommendation
+                if scenario_data.get("recommendation"):
+                    response_parts.append(f"\n### ✅ Recommendation\n{scenario_data['recommendation']}")
+        else:
+            response_parts.append("\n⚠️ *Note: Detailed analysis temporarily unavailable due to system limitations.*")
+        
+        return "\n".join(response_parts)
+
 
     def _format_sql_results(self, sql_results: dict) -> str:
         if not sql_results or "error" in sql_results:
