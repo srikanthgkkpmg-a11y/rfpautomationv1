@@ -1075,11 +1075,19 @@ class LangGraphOrchestrator:
             try:
                 async with self.llm_semaphore:
                     await asyncio.sleep(0.2)  # small smoothing delay
+                    print(f"🔍 LLM Request Attempt {attempt + 1}:")
+                    print(f"   Model: {payload.get('model', 'NOT SET')}")
+                    print(f"   Messages length: {len(payload.get('messages', []))}")
+                    
                     data = await invoke_llm_json(payload)
 
                 # ✅ Handle API gateway returning JSONResponse (error)
                 if isinstance(data, JSONResponse):
                     error_body = json.loads(data.body.decode())
+                    print(f"❌ Gateway Error Response:")
+                    print(f"   Status Code: {getattr(data, 'status_code', 'Unknown')}")
+                    print(f"   Error Body: {json.dumps(error_body, indent=2)}")
+                    
                     error_msg = str(error_body)
 
                     # Detect retryable errors
@@ -1780,6 +1788,7 @@ class LangGraphOrchestrator:
                             print(f"DEBUG: After update - ADP year: {year['year']}, 'after': {year['after']} (type: {type(year['after'])})")
 
                     if "Cost" in metric:
+                    if "Cost" in metric or "Budget" in metric:
                         delta_val = values["delta"]
                         delta = self._parse_money(delta_val)
                         print(f"DEBUG: Cost delta_val (raw): {delta_val}")
@@ -2068,10 +2077,25 @@ class LangGraphOrchestrator:
 
     async def _invoke_llm_with_guardrails(self, prompt: str) -> Tuple[str, int, int]:
         redacted_prompt = self._apply_redaction(prompt)
+
+        if len(redacted_prompt) > 100000:  # Example limit
+            print(f"⚠️ Prompt too long: {len(redacted_prompt)} chars")
+            redacted_prompt = redacted_prompt[:100000]
+    
         payload = {
-            "model": AI_MODEL,
-            "messages": [{"role": "user", "content": redacted_prompt}]
+            "model": AI_MODEL,  # Use instance variable instead of global
+            "messages": [{"role": "user", "content": redacted_prompt}],
+            "temperature": 0.7,  # Add default parameters
+            "max_tokens": 4096
         }
+        
+        # Log payload structure (without content)
+        print(f"📤 LLM Payload structure: {list(payload.keys())}")
+        
+        # payload = {
+        #     "model": AI_MODEL,
+        #     "messages": [{"role": "user", "content": redacted_prompt}]
+        # }
         try:
             data = await self._llm_call_with_retry(payload)
 
@@ -2087,6 +2111,8 @@ class LangGraphOrchestrator:
                     
                     full_err = f"{err}: {detail}" if detail else err
                     return f"LLM Call Failed: {full_err}", 0, 0
+                    full_err = f"{err}: {json.dumps(detail)}" if detail else str(err)
+                    return f"LLM Call Failed: {err}: {json.dumps(detail) if detail else ''}", 0, 0
                 except: 
                     return f"LLM Call Failed: {error_body}", 0, 0
         except Exception as e:
