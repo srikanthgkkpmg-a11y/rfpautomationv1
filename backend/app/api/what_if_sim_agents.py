@@ -1132,32 +1132,22 @@ class LangGraphOrchestrator:
         """
         base_delay = 1  # seconds
 
-        # Log the full request details for debugging
-        print(f"\n🔍 Full LLM Request Details:")
-        print(f"   Model: {payload.get('model')}")
-        print(f"   Temperature: {payload.get('temperature')}")
-        print(f"   Max Tokens: {payload.get('max_tokens')}")
-        print(f"   Message Preview: {payload['messages'][0]['content'][:100]}...")
-        
-        # Check if the model name might be the issue
-        model_name = payload.get('model', '')
-        if 'gemini-2.5-pro' in model_name:
-            print("⚠️ Note: gemini-2.5-pro might not be available. Common alternatives:")
-            print("   - gemini-1.5-pro")
-            print("   - gemini-1.5-flash")
-            print("   - gemini-pro")
-
         for attempt in range(max_retries):
             try:
                 async with self.llm_semaphore:
-                    await asyncio.sleep(0.2)  # small smoothing delay
+                    await asyncio.sleep(0.2)
                     print(f"🔍 LLM Request Attempt {attempt + 1}:")
                     print(f"   Model: {payload.get('model', 'NOT SET')}")
                     print(f"   Messages length: {len(payload.get('messages', []))}")
                     
                     data = await invoke_llm_json(payload)
                     
-                    # Handle dict error responses (your current issue)
+                    # ✅ FIX: Check if data is None first
+                    if data is None:
+                        print("❌ Gateway returned None")
+                        raise Exception("Gateway returned None response")
+                    
+                    # Handle dict error responses
                     if isinstance(data, dict) and 'error' in data:
                         error_msg = str(data.get('error', 'Unknown error'))
                         print(f"❌ Gateway Error (dict):")
@@ -1187,13 +1177,12 @@ class LangGraphOrchestrator:
                         if any(word in error_msg.lower() for word in ["rate limit", "timeout", "503", "504"]):
                             raise Exception(f"Retryable error: {error_msg}")
                         else:
-                            # Non-retryable error → fail fast
                             return data
 
                     # Success - validate response structure
                     if not isinstance(data, dict) or 'choices' not in data:
                         print(f"❌ Invalid response structure: {type(data)}")
-                        print(f"   Keys: {list(data.keys()) if isinstance(data, dict) else 'N/A'}")
+                        print(f"   Response: {data}")
                         raise Exception("Invalid LLM response structure")
 
                     return data  # ✅ success
@@ -1220,10 +1209,10 @@ class LangGraphOrchestrator:
                 sleep_time = delay + jitter
 
                 print(f"⚠️ Retry {attempt+1}/{max_retries} in {sleep_time:.2f}s due to: {e}")
-
                 await asyncio.sleep(sleep_time)
 
         raise Exception("❌ Max retries exceeded for LLM call")
+
 
 
     def __init__(self, config):
