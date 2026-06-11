@@ -2140,6 +2140,7 @@ class LangGraphOrchestrator:
 
     async def synthesize_response(self, state: AgentState) -> AgentState:
         try:
+            print("Start of synthesize_response")
             # Check if we have simulation results to work with
             sim = state.get("simulation_results", {})
             if state.get("sql_results", {}).get("error") and not sim:
@@ -2152,6 +2153,122 @@ class LangGraphOrchestrator:
                 }
             
             # Your existing synthesis logic...
+            try:
+            
+                if state.get("simulation_results", {}).get("error"):
+                    print("⚠️ Skipping synthesizer due to simulation failure")
+
+                    return {
+                                "final_response": "⚠️ Simulation failed due to high system load. Please retry in a few seconds.",
+                                "input_tokens": state.get("input_tokens", 0),
+                                "output_tokens": state.get("output_tokens", 0),
+                                "agent_interaction_history": [{"agent": "synthesizer", "skipped": True}]
+                            }
+
+                synthesis_prompt_parts = [
+                    "You are a world-class pension advisor.",
+                    "Respond in markdown, concise, structured, and actionable.",
+                    "In case any data is missing, make your best judgement to respond correctly.",
+                    f"Original Query: {state.get('query', '')}",
+                ]
+
+                # -----------------------------
+                # SQL
+                # -----------------------------
+                if state.get("sql_results") and state["sql_results"].get("data"):
+                    db_text = self._format_sql_results(state["sql_results"])
+                    synthesis_prompt_parts.append(f"Summarize the following database results relevant to the query:\n{db_text}")
+                elif state.get("sql_results", {}).get("error"):
+                    synthesis_prompt_parts.append(f"Database Error: {state['sql_results']['error']}")
+
+                # -----------------------------
+                # ML recommendations
+                # -----------------------------
+                if state.get("recommendations"):
+                    synthesis_prompt_parts.append(
+                        f"ML Recommendations:\n{json.dumps(state['recommendations'][:3], indent=2)}"
+                    )
+
+                # -----------------------------
+                # RAG
+                # -----------------------------
+                if state.get("vector_results", {}).get("answer"):
+                    rag_text = state["vector_results"]["answer"]
+                    synthesis_prompt_parts.append(f"Summarize the following RAG Analysis (grounded in plan documents/policies) to support your recommendation:\n{rag_text}")
+                elif state.get("vector_results", {}).get("error"):
+                    synthesis_prompt_parts.append(f"RAG Error: {state['vector_results']['error']}")
+
+                # -----------------------------
+                # SIMULATION
+                # -----------------------------
+                sim = state.get("simulation_results", {})
+                scenario_data = sim.get("scenario", {}).get("data", {})
+
+                if sim and not sim.get("error") and scenario_data:
+                    synthesis_prompt_parts.append("You MUST include a structured comparison table based on the deterministic simulation results provided.")
+
+                    synthesis_prompt_parts.append(f"Simulation Summary: {scenario_data.get('summary', 'N/A')}")
+
+                    metrics = scenario_data.get("metrics", {})
+                    if metrics:
+                        impact_details = "\n".join([
+                            f"- {name}: {m.get('current')} → {m.get('projected')} (Delta: {m.get('delta')})"
+                            for name, m in metrics.items()
+                        ])
+                        synthesis_prompt_parts.append(f"Impacts:\n{impact_details}")
+
+                    if sim.get("trajectory"):
+                        # Fix: trajectory is a dict, cannot slice. Pass full data to LLM context.
+                        synthesis_prompt_parts.append(
+                            f"Projected Trajectory Data:\n{json.dumps(sim['trajectory'])}"
+                        )
+                else:
+                    synthesis_prompt_parts.append("⚠️ Simulation unavailable — generate best effort advisory.")
+
+                # -----------------------------
+                # FINAL STRUCTURE ENFORCEMENT
+                # -----------------------------
+                synthesis_prompt_parts.append("""
+        STRICT OUTPUT FORMAT:
+        Greetings / A friendly salutation such as "That's a great question, Let me simulate it for you!"
+        ### 📊 Before vs After
+        | Metric | Current | Projected | Delta |
+        |--------|--------|-----------|-------|
+
+        ### 📈 Key Insights
+        - Bullet points
+
+        ### ✅ Recommendation
+        - Clear next steps
+        """)
+
+                synthesis_prompt = "\n\n".join(synthesis_prompt_parts)
+
+                # -----------------------------
+                # LLM CALL
+                # -----------------------------
+                final_response, in_t, out_t = await self._invoke_llm_with_guardrails(synthesis_prompt)
+
+                if not final_response:
+                    final_response = "⚠️ No response generated."
+
+                return {
+                    "final_response": final_response,
+                    "input_tokens": in_t,
+                    "output_tokens": out_t,
+                    "agent_interaction_history": [
+                        {"agent": "synthesizer", "output": final_response}
+                    ],
+                }
+
+            except Exception as e:
+                return {
+                    "error": f"Synthesizer error: {str(e)}",
+                    "final_response": "⚠️ Failed to generate response.",
+                    "agent_interaction_history": [
+                        {"agent": "synthesizer", "error": str(e)}
+                    ],
+                }
             
         except Exception as e:
             print(f"❌ Synthesizer error: {e}")
