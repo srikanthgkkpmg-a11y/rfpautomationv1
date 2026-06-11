@@ -2215,12 +2215,12 @@ class LangGraphOrchestrator:
                 INSERT INTO ai_chat_history (
                     user_id, session_id, feature, rag_query, answer, 
                     main_session_id, thread_id, chatbot_type, sources, 
-                    simulation_results, interaction_trace, is_deleted, created_at
+                     is_deleted, created_at
                 ) 
                 VALUES (
                     :user_id, :thread_id, :api_context, :query, :final_response, 
                     :main_session_id, :thread_id, :api_context, :sources, 
-                    :simulation_results, :interaction_trace, :is_deleted, NOW()
+                     :is_deleted, NOW()
                 )
             """)
             with self.engine.begin() as conn:
