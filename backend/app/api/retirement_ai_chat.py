@@ -2,34 +2,22 @@ import json
 import os
 import asyncio
 from typing import List, Dict, Any, AsyncGenerator
-from pathlib import Path
-# from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_google_vertexai import ChatVertexAI
-import vertexai
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 from langchain_core.prompts import ChatPromptTemplate
-from .rag import get_rag_answer #, rag_model
+from pydantic import BaseModel
+
+class Message(BaseModel):
+    role: str
+    content: str
+    sources: List[Dict[str, str]] = []
+    simulation: Dict[str, Any] | None = None
+    history: List[Dict[str, Any]] | None = None
+    simulation: Dict[str, Any] | None = None
+    history: List[Dict[str, Any]] | None = None
+from .rag import get_rag_answer, _rag_model
 from .what_if_sim_agents import orchestrator_instance
 from google.cloud import aiplatform
-
-
-def get_user_id(email: str):
-    # Dynamically locate users.json relative to this file's directory (3 levels up to project root)
-    file_path = Path(__file__).resolve().parents[2] / "users.json"
-    print(f"file_path in Retirement AI::{file_path}")
-
-    with open(file_path) as f:
-        users = json.load(f)["users"]
-
-    for user in users:
-        if user["email"] == email:
-            print("✅ Found user_id:", user["user_id"])
-            return {"user_id": user["user_id"]}
-
-    print("❌ User not found for email:", email)
-    return {"user_id": None}
-
-
 
 async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[Dict[str, Any], None]:
     """
@@ -38,36 +26,26 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
     """
     try:
         query = payload.get("query", "")
-        thread_id = payload.get("thread_id", "default")
-        email_id = payload.get("user_id")
+        thread_id = payload.get("thread_id", "default_thread")
+        user_id = payload.get("user_id", "anonymous")
+        main_session_id = payload.get("main_session_id", "default_main_session") # New parameter
+        plan_id = payload.get("plan_id", "PLAN-2026-0001") # Assuming this is still relevant
 
-        # Resolve user_id with fallback to anonymous
-        user_id = "anonymous"
-        if email_id and "@" in str(email_id):
-            user_lookup = get_user_id(email_id)
-            if user_lookup.get("user_id"):
-                user_id = user_lookup["user_id"]
-
-        # print("final user_id", user_id)
-        plan_id = payload.get("plan_id", "PLAN-2026-0001")
-        # print("payload", payload)
-        # 0. Initialize the LangChain LLM early to ensure readiness
-        plan_id = payload.get("plan_id", "PLAN-2026-0001")
-
-        vertexai.init(project="adv-lighthouse-plnv", location="europe-west1")
-
+        if user_id == "anonymous" or not main_session_id:
+            print("Warning: Processing request with incomplete session data.")
+        
         # 0. Initialize the LangChain LLM early to ensure readiness
         model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-pro")
-        llm = ChatVertexAI(
+        llm = ChatGoogleGenerativeAI(
             model=model_name,
-            # google_api_key=os.getenv("GEMINI_API_KEY"),
+            google_api_key=os.getenv("GEMINI_API_KEY"),
             streaming=True,
             temperature=0.7,
             convert_system_message_to_human=True
         )
 
         # 1. Load history to provide context to the LLM
-        history = orchestrator_instance._load_history_from_db(thread_id, user_id)
+        history = orchestrator_instance._load_history_from_db(thread_id, user_id, main_session_id) # Updated call
 
         # 2. Signal RAG start for UI progress tracking
         yield {"type": "node_start", "node": "rag_agent"}
@@ -128,17 +106,9 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
                 full_response += content
                 yield {"type": "chunk", "data": content}
 
-        # 9. Persistence: Save the interaction to the DB
-        # Always save even if default, or ensure your frontend passes a unique thread_id
-        orchestrator_instance._save_interaction_to_db({
-            "user_id": user_id,
-            "api_context": "retirement",
-            "intent": "rag",
-            "query": query,
-            "final_response": full_response,
-            "input_tokens": input_tokens,
-            "output_tokens": llm.get_num_tokens(full_response)
-        }, thread_id)
+        # 9. Persistence: Removed immediate saving to DB.
+        # The frontend will now handle deferred saving of the entire session.
+        # This function will only yield the response chunks.
 
         # 10. Signal completion
         yield {"type": "done"}
@@ -146,3 +116,40 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
     except Exception as e:
         print(f"Retirement AI Chat Service Error: {e}")
         yield {"type": "error", "data": str(e)}
+
+async def save_session_history_to_db(thread_id: str, user_id: str, main_session_id: str, title: str, messages: List[Message], feature: str = "retirement", is_deleted: bool = False):
+    """Saves the entire session history to the database."""
+    # To "update" the thread correctly, we delete existing records for this session
+    # and re-insert the full updated history.
+    delete_query = text("""
+        DELETE FROM ai_chat_history 
+        WHERE session_id = :sid AND user_id = :uid AND main_session_id = :msid
+    """)
+    
+    payloads = []
+    for i, msg in enumerate(messages):
+        if i == 0 and msg.role == "assistant" and msg.content.startswith("Welcome to Retirement AI"):
+            continue
+        
+        payloads.append({
+            "user_id": user_id,
+            "api_context": feature,
+            "intent": "rag",
+            "query": msg.content if msg.role == "user" else "",
+            "final_response": msg.content if msg.role == "assistant" else "",
+            "sources": json.dumps(msg.sources) if msg.sources else None,
+            "simulation_results": json.dumps(msg.simulation) if hasattr(msg, 'simulation') and msg.simulation else None,
+            "interaction_trace": json.dumps(msg.history) if hasattr(msg, 'history') and msg.history else None,
+            "thread_id": thread_id,
+            "main_session_id": main_session_id,
+            "is_deleted": is_deleted
+        })
+
+    # Execute sync database batch in a separate thread
+    def _batch_save():
+        with orchestrator_instance.engine.begin() as conn:
+            conn.execute(delete_query, {"sid": thread_id, "uid": user_id, "msid": main_session_id})
+            if payloads:
+                orchestrator_instance._save_interactions_batch(payloads)
+
+    await asyncio.to_thread(_batch_save)

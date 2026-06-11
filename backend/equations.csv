@@ -1,0 +1,30 @@
+What it Calculates,Equation
+Participation Rate,Participants / Eligible Population
+Auto-Enrollment Participation,BaseParticipation + (1 − BaseParticipation) × AutoEnrollUptake
+Eligible Population,Total Employees × Eligibility Rate
+Number of Participants,Eligible Population × Participation Rate
+Employee Deferral Rate (with escalation),min(Default Rate + (Escalation Rate × Years) or  Escalation Cap)
+Quarterly Escalation Variant,Default Rate + (Quarterly Escalations × (Escalation Rate / 4))
+Total Employee Contributions,Σ (Salary × Deferral Rate × Participation Indicator)
+Employer Match per Participant,min(Deferral Rate or  Match Cap) × Match Rate × Salary
+Total Employer Match Cost,Σ Employer Match
+Safe Harbor Match Contribution,min(Deferral Rate or  SH Cap) × SH Rate × Salary
+Safe Harbor Non-Elective Contribution,SH Rate × Total Eligible Payroll
+Profit Sharing Contribution,Profit Sharing % × Eligible Payroll
+QNEC Contribution,QNEC % × NHCE Compensation
+Total Contribution Rate (per participant),Deferral Rate + Employer Match Rate
+Average Deferral Rate,Σ Deferral Rates / Total Participants
+Match Utilization Rate,Avg(min(Deferral Rate or  Match Cap) / Match Cap)
+Vested Employer Contribution,Employer Contribution × Vesting % (based on service)
+Re-enrollment Impact,Current Non-Participants × Re-enrollment Adoption Rate
+Under-saver Reset (re-enroll),If Deferral < Threshold → Reset to Default Rate
+Loan Utilization Rate,Participants with Loans / Total Participants
+Leakage (withdrawals),Withdrawal Rate × Plan Assets
+Contribution Restart Rate (post-withdrawal),Participants Restarting / Participants Who Paused
+Roth Contribution Share,Roth Contributions / Total Employee Contributions
+Roth Default Split,50% × Total Deferral (Roth) or  50% Pre-tax
+Expected Portfolio Return,(Equity Allocation × Equity Return) + (Fixed Income Allocation × Fixed Income Return)
+Managed Account Adoption Rate,Participants in Managed Accounts / Total Participants
+ADP (NHCE),Average Deferral % of NHCEs
+ADP (HCE),Average Deferral % of HCEs
+ACP,Avg(Match % + After-Tax % for NHCEs)

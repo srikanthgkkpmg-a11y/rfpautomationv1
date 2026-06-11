@@ -1,24 +1,24 @@
 import json
 import os
-from datetime import timedelta
+from datetime import timedelta, datetime
 from pathlib import Path
 from typing import Any
 import asyncio
 import httpx
 from dotenv import load_dotenv
-from contextlib import asynccontextmanager
-
+from sqlalchemy.exc import OperationalError
 
 # Load environment variables before any local imports that initialize the database
 load_dotenv(Path(__file__).parent.parent / ".env")
 
 from sqlalchemy.orm import Session
 from .db.db import get_db
-from fastapi import FastAPI, Depends, HTTPException, status, Header, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Depends, HTTPException, status, Header, WebSocket, WebSocketDisconnect, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
+from sqlalchemy import text
 
 from .auth import (
     UserCreate,
@@ -28,8 +28,8 @@ from .auth import (
     authenticate_user,
     create_access_token,
     verify_token,
-    load_users,
-    ACCESS_TOKEN_EXPIRE_MINUTES,
+    get_user_session_info,
+    ACCESS_TOKEN_EXPIRE_MINUTES, # Assuming this is for JWT, not session timeout
 )
 from .api.data import router as data_router
 from .api.rag import (
@@ -38,8 +38,9 @@ from .api.rag import (
     # rag_retrieval_config,
     # rag_retrieval,
     get_rag_answer,
-    stream_rag_answer
+    stream_rag_answer,
 )
+from .api.schema_manager import router as schema_router, discover_schema
 from .api.what_if_sim_agents import router as agents_router
 from .api.retirement_ai_chat import run_retirement_chat_stream
 
@@ -143,27 +144,11 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
-    user_id: str
-
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Lifespan context manager for startup/shutdown tasks"""
-    origins = get_allowed_origins()
-    print("\n" + "=" * 60)
-    print("CORS Configuration:")
-    if origins == ["*"]:
-        print("  ALLOWED_ORIGINS: * (All origins allowed)")
-    else:
-        print("  ALLOWED_ORIGINS:")
-        for origin in origins:
-            print(f"    - {origin}")
-    print("=" * 60 + "\n")
-    yield
 
 
 app = FastAPI(title="Plan Navigator API", version="1.0.0")
 
+app.include_router(schema_router, prefix="/api")
 app.include_router(agents_router, prefix="/api")
 app.include_router(data_router, prefix="/api")
 app.include_router(rag_router, prefix="/api/rag")
@@ -191,6 +176,13 @@ async def log_cors_origins():
     print("=" * 60 + "\n")
 
 
+@app.exception_handler(OperationalError)
+async def database_operational_error_handler(request: Request, exc: OperationalError):
+    print(f"❌ DATABASE_OPERATIONAL_ERROR: {exc}")
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"detail": "Database connection error. Please try again later or contact support."},
+    )
 async def get_current_user(authorization: str = Header(None)) -> str:
     """Dependency to get current user from JWT token"""
     if not authorization:
@@ -203,24 +195,28 @@ async def get_current_user(authorization: str = Header(None)) -> str:
     except ValueError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authorization header")
     
-    email = verify_token(token)
-    if not email:
+    user_id = verify_token(token)
+    if not user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
     
-    return email
+    return user_id
 
 
 @app.post("/api/auth/register", response_model=TokenResponse)
-async def register(user: UserCreate):
+async def register(user: UserCreate, db: Session = Depends(get_db)):
     """Register a new user"""
-    success, message = register_user(user.email, user.password)
+    success, message, main_session_id, user_id = register_user(db, user.email, user.password)
     
     if not success:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=message)
     
+    # Discover and cache database schema on successful registration
+    await discover_schema(db)
+    
     # Create token after successful registration
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
+        user_id=user_id or "",
         email=user.email,
         expires_delta=access_token_expires
     )
@@ -228,21 +224,27 @@ async def register(user: UserCreate):
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        email=user.email
+        email=user.email,
+        user_id=user_id or "",
+        main_session_id=main_session_id or ""
     )
 
 
 @app.post("/api/auth/login", response_model=TokenResponse)
-async def login(user: UserLogin):
+async def login(user: UserLogin, db: Session = Depends(get_db)):
     """Login user with email and password"""
-    success, message = authenticate_user(user.email, user.password)
+    success, message, main_session_id, user_id = authenticate_user(db, user.email, user.password)
     
     if not success:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=message)
     
+    # Discover and cache database schema on successful login
+    await discover_schema(db)
+    
     # Create token after successful authentication
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
+        user_id=user_id or "",
         email=user.email,
         expires_delta=access_token_expires
     )
@@ -250,14 +252,19 @@ async def login(user: UserLogin):
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        email=user.email
+        email=user.email,
+        user_id=user_id or "",
+        main_session_id=main_session_id or ""
     )
 
 
 @app.get("/api/auth/me")
-async def get_me(current_user: str = Depends(get_current_user)):
+async def get_me(current_user: str = Depends(get_current_user), db: Session = Depends(get_db)):
     """Get current user info"""
-    return {"email": current_user}
+    info = get_user_session_info(db, current_user)
+    if not info:
+         raise HTTPException(status_code=404, detail="User not found")
+    return info
 
 
 @app.post("/api/auth/logout")
@@ -266,12 +273,33 @@ async def logout():
     return {"message": "Logged out successfully"}
 
 
-@app.get("/api/auth/users")
-async def list_users():
-    """Get list of all registered users (for debugging/testing)"""
-    users_data = load_users()
-    user_list = [{"email": user["email"], "created_at": user.get("created_at")} for user in users_data.get("users", [])]
-    return {"users": user_list, "count": len(user_list)}
+# The SSE endpoint is not used by the current frontend logic, which uses WebSockets.
+# Keeping it commented out or removing it if not needed.
+# @app.post("/api/retirement-ai", response_model=None)
+# async def retirement_ai(request: ChatRequest):
+#     """
+#     Retirement AI assistant endpoint with specialized RAG prompt and persona.
+#     """
+#     print(f"Retirement AI hit: processing request with {len(request.messages)} messages")
+    
+#     payload = {
+#         "query": request.messages[-1].content if request.messages else "",
+#         "thread_id": "default", # SSE endpoint typically doesn't track sessions like WS
+#         "user_id": "anonymous"
+#     }
+
+#     async def event_stream():
+#         async for event in run_retirement_chat_stream(payload):
+#             if event["type"] == "sources":
+#                 # Convert to the key structure expected by the SSE frontend
+#                 yield f"data: {json.dumps({'sources': event['data']})}\n\n"
+#             elif event["type"] == "chunk":
+#                 yield f"data: {json.dumps({'type': 'chunk', 'data': event['data']})}\n\n"
+#             elif event["type"] == "done":
+#                 break
+#             await asyncio.sleep(0.01)
+
+#     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
 @app.get("/health")
@@ -391,16 +419,14 @@ async def forecast_test(request: ForecastRequest):
 @app.post("/api/retirement-ai", response_model=None)
 async def retirement_ai(request: ChatRequest):
     """
-    Retirement AI assistant endpoint with specialized RAG prompt and persona.
+    Retirement AI assistant endpoint (SSE Version).
     """
-    print(f"Retirement AI hit: processing request with {len(request.messages)} messages")
+    print(f"📡 API_HIT: POST /api/retirement-ai (User: anonymous)")
     
     payload = {
         "query": request.messages[-1].content if request.messages else "",
         "thread_id": "default", # SSE endpoint typically doesn't track sessions like WS
-        # "user_id": "anonymous"
-        "user_id": request.user_id
-
+        "user_id": "anonymous"
     }
 
     async def event_stream():
@@ -417,6 +443,15 @@ async def retirement_ai(request: ChatRequest):
     return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
+class SessionHistoryMessage(BaseModel):
+    role: str
+    content: str
+    sources: list[dict[str, str]] = []
+    simulation: dict[str, Any] | None = None
+    simulation: dict[str, Any] | None = None
+    history: list[dict[str, Any]] | None = None
+
+
 @app.websocket("/api/ws/retirement-ai")
 async def websocket_retirement_ai(websocket: WebSocket):
     await websocket.accept()
@@ -424,11 +459,13 @@ async def websocket_retirement_ai(websocket: WebSocket):
         while True:
             data = await websocket.receive_text()
             payload = json.loads(data)
-            
+
             async for event in run_retirement_chat_stream(payload):
                 await websocket.send_text(json.dumps(event))
                 if event["type"] == "done":
                     break
+            break
+        await websocket.close()
 
     except WebSocketDisconnect:
         print("Client disconnected from Retirement AI WebSocket")
@@ -436,8 +473,104 @@ async def websocket_retirement_ai(websocket: WebSocket):
         print(f"WebSocket Error: {e}")
         await websocket.close()
 
-# # At the bottom of your main.py file
-# if __name__ == "__main__":
-#     import uvicorn
-#     port = int(os.environ.get("PORT", 8080))
-#     uvicorn.run(app, host="0.0.0.0", port=port)
+
+class SaveSessionRequest(BaseModel):
+    thread_id: str
+    user_id: str
+    main_session_id: str # New field
+    title: str # New field for session title
+    feature: str = "retirement"
+    is_deleted: bool = False # New field
+    messages: list[SessionHistoryMessage]
+
+
+@app.post("/api/chat/save-session")
+async def save_session(request: SaveSessionRequest):
+    """
+    Endpoint to save a specific chat thread's history to the database.
+    This is typically called on page unload or logout.
+    """
+    from .api.retirement_ai_chat import save_session_history_to_db
+
+    await save_session_history_to_db(request.thread_id, request.user_id, request.main_session_id, request.title, request.messages, request.feature, request.is_deleted)
+    return {"message": "Session history saved successfully"}
+
+
+@app.get("/api/chat/sessions")
+async def get_chat_sessions(user_id: str = Depends(get_current_user), main_session_id: str = Query(...), feature: str = Query("retirement"), db: Session = Depends(get_db)):
+    """
+    Retrieves a list of chat sessions (threads) for a given user and main session. 
+    Updated for SQLite compatibility (replaces PostgreSQL DISTINCT ON).
+    """
+    query = text("""
+        SELECT session_id, rag_query, created_at
+        FROM ai_chat_history
+        WHERE id IN (
+            SELECT MAX(id)
+            FROM ai_chat_history
+            WHERE user_id = :user_id AND main_session_id = :main_session_id AND feature = :feature AND is_deleted = FALSE
+            GROUP BY session_id
+        )
+        ORDER BY created_at DESC
+    """)
+
+    result = db.execute(query, {"user_id": user_id, "main_session_id": main_session_id, "feature": feature})
+    sessions = []
+    for row in result:
+        # Clean up the title to be the first line and max 50 chars
+        full_query = row[1] or "Untitled Chat"
+        first_line = full_query.split('\n')[0].strip()
+        title = (first_line[:50] + '...') if len(first_line) > 50 else first_line
+        sessions.append({
+            "id": row[0],
+            "session_id": row[0],
+            "title": title,
+            "created_at": row[2]
+        })
+
+    # Sort by created_at DESC (most recent first)
+    sessions.sort(key=lambda x: x['created_at'] if x['created_at'] else datetime.min, reverse=True)
+
+    # Convert datetime to string for JSON serialization
+    for s in sessions:
+        if s['created_at']:
+            s['created_at'] = s['created_at'].isoformat()
+
+    return sessions
+
+@app.get("/api/chat/history/{thread_id}")
+async def get_chat_history(thread_id: str, user_id: str = Depends(get_current_user), main_session_id: str = Query(...), feature: str = Query("retirement"), db: Session = Depends(get_db)):
+    """
+    Retrieves the chat history for a specific thread within a user's main session.
+    """
+    query = text("""
+        SELECT rag_query, answer, sources, simulation_results, interaction_trace FROM ai_chat_history 
+        WHERE session_id = :sid AND user_id = :uid AND main_session_id = :msid AND feature = :feature AND is_deleted = FALSE
+        ORDER BY created_at ASC
+    """)
+    result = db.execute(query, {"sid": thread_id, "uid": user_id, "msid": main_session_id, "feature": feature})
+    history = []
+    for row in result:
+        if row[0]: history.append({"role": "user", "content": row[0]})
+        if row[1]: history.append({
+            "role": "assistant", 
+            "content": row[1], 
+            "sources": json.loads(row[2]) if isinstance(row[2], str) else row[2],
+            "simulation": json.loads(row[3]) if isinstance(row[3], str) else row[3],
+            "history": json.loads(row[4]) if isinstance(row[4], str) else row[4]
+        })
+    return history
+
+@app.delete("/api/chat/session/{thread_id}")
+async def delete_chat_session(thread_id: str, user_id: str = Depends(get_current_user), main_session_id: str = Query(...), db: Session = Depends(get_db)):
+    """
+    Deletes a specific chat thread history from the database.
+    """
+    query = text("""
+        UPDATE ai_chat_history 
+        SET is_deleted = TRUE
+        WHERE session_id = :session_id AND user_id = :user_id AND main_session_id = :main_session_id
+    """)
+    db.execute(query, {"session_id": thread_id, "user_id": user_id, "main_session_id": main_session_id})
+    db.commit()
+    return {"message": "Session deleted successfully"}

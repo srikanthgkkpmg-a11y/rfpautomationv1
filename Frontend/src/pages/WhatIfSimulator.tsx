@@ -1,17 +1,23 @@
 import React, { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import ReactDOM from 'react-dom'; // Import ReactDOM for createPortal
+import Plot from 'react-plotly.js';
 import { 
   Plus, 
+  ChevronLeft,
+  ChevronRight,
   MessageSquare, 
   Terminal, 
   ChevronDown, 
   ChevronUp, 
   Send, 
-  Activity,
-  Loader2,
-  X
+  Activity, 
+  Loader2, // Re-added Loader2
+  X, 
+  Trash2 
 } from 'lucide-react';
+import { useAuth } from '../features/auth/AuthContext';
 
 const HistorySection = ({ history }: { history: any[] }) => {
   if (!history || history.length === 0) return null;
@@ -35,6 +41,7 @@ const HistorySection = ({ history }: { history: any[] }) => {
                 {step.agent || step.role || 'System'}
               </span>
               {step.agent === 'router' && <span style={{ fontSize: '10px', backgroundColor: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: '999px', fontWeight: 600 }}>Decision Node</span>}
+              {step.agent === 'schema_agent' && <span style={{ fontSize: '10px', backgroundColor: '#dcfce7', color: '#166534', padding: '2px 8px', borderRadius: '999px', fontWeight: 600 }}>Schema Discovery</span>}
             </div>
             
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
@@ -71,53 +78,227 @@ const HistorySection = ({ history }: { history: any[] }) => {
   );
 };
 
-const TrajectoryChart = ({ data }: { data: any[] }) => {
-  if (!data || data.length === 0) return null;
+interface PlotlyTrajectoryChartProps {
+  trajectory: {
+    [metricName: string]: Array<{ year: number; before: number; after: number }>;
+  };
+}
 
-  const width = 500;
-  const height = 180;
-  const padding = 40;
+const PlotlyTrajectoryChart: React.FC<PlotlyTrajectoryChartProps> = ({ trajectory }) => {
+  const [selectedMetricIndex, setSelectedMetricIndex] = useState<number | null>(null);
 
-  const values = data.map(d => Number(d.value));
-  const maxVal = Math.max(...values) * 1.1;
-  const minVal = Math.min(...values) * 0.9;
-  const range = maxVal - minVal || 1;
+  if (!trajectory || Object.keys(trajectory).length === 0) {
+    return null;
+  }
 
-  const getX = (i: number) => padding + (i * (width - 2 * padding)) / (data.length - 1);
-  const getY = (v: number) => height - padding - ((v - minVal) * (height - 2 * padding)) / range;
+  const metricKeys = Object.keys(trajectory);
+  const isModalOpen = selectedMetricIndex !== null;
 
-  const pointsString = data.map((d, i) => `${getX(i)},${getY(Number(d.value))}`).join(' ');
+  const getMetricTitle = (metricKey: string): string => {
+    switch (metricKey) {
+      case 'participation': return 'Participation Rate';
+      case 'deferral': return 'Average Deferral Rate';
+      case 'adp': return 'ADP Test Spread';
+      case 'cost': return 'Total Annual Plan Cost';
+      default: return metricKey.replace(/([A-Z])/g, ' $1').replace(/^./, (str) => str.toUpperCase());
+    }
+  };
+
+  const getAxisFormat = (metricKey: string) => {
+    switch (metricKey) {
+      case 'participation':
+      case 'deferral':
+      case 'adp': return '.1%'; // Percentage format
+      case 'cost': return '$,.0f'; // Currency format
+      default: return '';
+    }
+  };
+
+  const handlePrev = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (selectedMetricIndex === null) return;
+    setSelectedMetricIndex(prev => (prev! > 0 ? prev! - 1 : metricKeys.length - 1));
+  };
+
+  const handleNext = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (selectedMetricIndex === null) return;
+    setSelectedMetricIndex(prev => (prev! < metricKeys.length - 1 ? prev! + 1 : 0));
+  };
+
+  const renderPlot = (metricKey: string, isThumbnail: boolean) => {
+    const dataPoints = trajectory[metricKey];
+    const years = dataPoints.map(d => d.year.toString());
+    const beforeValues = dataPoints.map(d => d.before);
+    const afterValues = dataPoints.map(d => d.after);
+
+    const plotData = [
+      {
+        x: years,
+        y: beforeValues,
+        mode: 'lines+markers',
+        name: 'Before',
+        line: { color: '#94a3b8', width: isThumbnail ? 2 : 3 },
+        marker: { size: isThumbnail ? 4 : 8 }
+      },
+      {
+        x: years,
+        y: afterValues,
+        mode: 'lines+markers',
+        name: 'After',
+        line: { color: '#3b82f6', width: isThumbnail ? 2 : 3 },
+        marker: { size: isThumbnail ? 4 : 8 }
+      }
+    ];
+
+    const plotLayout = {
+      title: {
+        text: isThumbnail ? getMetricTitle(metricKey) : getMetricTitle(metricKey) + ' Trajectory',
+        font: { size: isThumbnail ? 12 : 18, color: '#334155', fontWeight: 'bold' }
+      },
+      xaxis: {
+        visible: !isThumbnail,
+        title: 'Year',
+        tickangle: -45,
+        gridcolor: '#e2e8f0'
+      },
+      yaxis: {
+        visible: !isThumbnail,
+        tickformat: getAxisFormat(metricKey),
+        gridcolor: '#e2e8f0'
+      },
+      margin: isThumbnail ? { l: 10, r: 10, b: 10, t: 30 } : { l: 60, r: 30, b: 80, t: 60 },
+      hovermode: isThumbnail ? false : 'x unified',
+      showlegend: !isThumbnail,
+      legend: { orientation: 'h', y: 1.1 },
+      paper_bgcolor: 'transparent',
+      plot_bgcolor: 'transparent',
+      height: isThumbnail ? 140 : 450,
+      autosize: true
+    };
+
+    return (
+      <Plot
+        data={plotData as any}
+        layout={plotLayout as any}
+        config={{ responsive: true, displayModeBar: false }}
+        style={{ width: '100%', height: '100%' }}
+      />
+    );
+  };
 
   return (
-    <div style={{ marginTop: '20px', backgroundColor: '#fff', padding: '20px', borderRadius: '16px', border: '1px solid #e2e8f0' }}>
-      <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '15px', color: '#334155', textTransform: 'uppercase' }}>
-        Projected Impact
-      </h4>
-      <div style={{ overflowX: 'auto' }}>
-        <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} style={{ minWidth: '460px' }}>
-          <polyline
-            fill="none"
-            stroke="#3b82f6"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            points={pointsString}
-          />
-          {data.map((d, i) => (
-            <g key={i}>
-              <circle cx={getX(i)} cy={getY(Number(d.value))} r="5" fill="#3b82f6" />
-              <text x={getX(i)} y={getY(Number(d.value)) - 12} fontSize="11" fontWeight="600" textAnchor="middle" fill="#1e293b">
-                {d.value}
-              </text>
-              <text x={getX(i)} y={height - 10} fontSize="10" textAnchor="middle" fill="#64748b">
-                {d.label}
-              </text>
-            </g>
-          ))}
-        </svg>
+    <div style={{ marginTop: '24px' }}>
+      <div style={{ 
+        display: 'grid', 
+        gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', 
+        gap: '16px' 
+      }}>
+        {metricKeys.map((metricKey, idx) => (
+          <div 
+            key={metricKey} 
+            onClick={() => setSelectedMetricIndex(idx)}
+            style={{ 
+              cursor: 'pointer',
+              border: '1px solid #e2e8f0', 
+              borderRadius: '12px', 
+              overflow: 'hidden',
+              backgroundColor: '#fff',
+              transition: 'transform 0.2s, box-shadow 0.2s',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.transform = 'translateY(-2px)';
+              e.currentTarget.style.boxShadow = '0 4px 6px rgba(0,0,0,0.1)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = 'translateY(0)';
+              e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.1)';
+            }}
+          >
+            {renderPlot(metricKey, true)}
+          </div>
+        ))}
       </div>
+
+      {isModalOpen && ReactDOM.createPortal(
+        <div
+          style={styles.modalOverlay}
+          onClick={() => setSelectedMetricIndex(null)} // Close modal on overlay click
+        >
+          <div 
+            style={styles.chartDrawer} 
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={styles.sideDrawerHeader}>
+              <span style={styles.drawerTitle}>
+                <Activity size={16} /> {getMetricTitle(metricKeys[selectedMetricIndex!])} Trajectory
+              </span>
+              <button style={styles.closeSideDrawerBtn} onClick={() => setSelectedMetricIndex(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            
+            <div style={styles.sideDrawerContent}>
+              <button style={styles.navBtnLeftInside} onClick={handlePrev}><ChevronLeft size={32} /></button>
+              <div style={{ width: '100%', height: '100%', padding: '20px 40px' }}>
+                {renderPlot(metricKeys[selectedMetricIndex!], false)}
+              </div>
+              <button style={styles.navBtnRightInside} onClick={handleNext}><ChevronRight size={32} /></button>
+            </div>
+          </div>
+        </div>,
+        document.body // Render into document.body
+      )}
     </div>
   );
+};
+
+
+interface Message {
+  role: "user" | "assistant";
+  content: string;
+  sources?: any[];
+  simulation?: any;
+  history?: any[];
+}
+
+const SESSION_STORAGE_KEY_PREFIX = "what_if_session_";
+const THREAD_LIST_KEY_PREFIX = "what_if_thread_list_";
+const LAST_ACTIVE_THREAD_KEY_PREFIX = "what_if_last_active_thread_";
+
+const loadSessionHistoryFromLocal = (threadId: string): any[] => {
+  if (!threadId) return [];
+  try {
+    const stored = sessionStorage.getItem(SESSION_STORAGE_KEY_PREFIX + threadId);
+    return stored ? JSON.parse(stored) : [];
+  } catch (error) {
+    return [];
+  }
+};
+
+const saveSessionHistoryToLocal = (threadId: string, msgs: any[]) => {
+  if (!threadId) return;
+  try {
+    sessionStorage.setItem(SESSION_STORAGE_KEY_PREFIX + threadId, JSON.stringify(msgs));
+  } catch (error) {}
+};
+
+const getThreadList = (currentUserId: string | null): any[] => {
+  if (!currentUserId) return [];
+  try {
+    const stored = localStorage.getItem(THREAD_LIST_KEY_PREFIX + currentUserId);
+    return stored ? JSON.parse(stored) : [];
+  } catch (error) {
+    return [];
+  }
+};
+
+const saveThreadList = (currentUserId: string | null, threads: any[]) => {
+  if (!currentUserId) return;
+  try {
+    localStorage.setItem(THREAD_LIST_KEY_PREFIX + currentUserId, JSON.stringify(threads));
+  } catch (error) {}
 };
 
 const samples = [
@@ -133,7 +314,7 @@ const samples = [
 
 export function WhatIfSimulator() {
   const [query, setQuery] = useState('');
-  const [messages, setMessages] = useState<any[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -145,15 +326,82 @@ export function WhatIfSimulator() {
   const [isAgentCycleOpen, setIsAgentCycleOpen] = useState(false);
   const [isSimulateHovered, setIsSimulateHovered] = useState(false);
   const [sessions, setSessions] = useState<any[]>([]);
-  const [currentSessionId, setCurrentSessionId] = useState<string>(crypto.randomUUID());
+  const [currentSessionId, setCurrentSessionId] = useState<string>("");
+  const [userId, setUserId] = useState<string | null>(null);
+  const [mainSessionId, setMainSessionId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const drawerEndRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
+  const { state: authState } = useAuth();
+  const user = authState.user;
+
   useEffect(() => {
-    fetchSessions();
+    if (authState.loading) return;
+    if (user?.userId) {
+      const email = user.email;
+      const uuid = user.userId;
+      setUserId(uuid);
+      const msid = user.mainSessionId || "";
+      setMainSessionId(msid);
+
+      const storedThreads = getThreadList(email);
+      if (storedThreads.length > 0) {
+        setSessions(storedThreads);
+        const lastActive = localStorage.getItem(`${LAST_ACTIVE_THREAD_KEY_PREFIX}${email}_${msid}`);
+        const initialId = lastActive || storedThreads[0].session_id;
+        setCurrentSessionId(initialId);
+        const localHistory = loadSessionHistoryFromLocal(initialId);
+        if (localHistory.length > 0) setMessages(localHistory);
+      } else {
+        const newId = crypto.randomUUID();
+        setCurrentSessionId(newId);
+      }
+
+      fetchSessions();
+    }
+  }, [user, authState.loading]);
+
+  useEffect(() => {
+    if (currentSessionId && messages.length > 0) {
+      saveSessionHistoryToLocal(currentSessionId, messages);
+      if (userId && mainSessionId) {
+        localStorage.setItem(`${LAST_ACTIVE_THREAD_KEY_PREFIX}${userId}_${mainSessionId}`, currentSessionId);
+      }
+    }
+  }, [messages, currentSessionId, userId, mainSessionId]);
+
+  useEffect(() => {
+    // Automated schema discovery on load
+    const syncSchema = async () => {
+      try { await fetch(getHttpUrl('/api/discover-schema')); }
+      catch (e) { console.error("Schema sync failed", e); }
+    };
+    syncSchema();
   }, []);
+
+  const getHttpUrl = (path: string) => {
+    const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+    let origin = window.location.origin;
+
+    if (origin.includes(':5173')) origin = origin.replace(':5173', ':8000');
+    if (origin.includes('5173-cs-')) origin = origin.replace('5173-cs-', '8000-cs-');
+
+    let fullBase = "";
+    if (apiBase.startsWith('http')) {
+      fullBase = apiBase;
+    } else {
+      fullBase = origin + (apiBase.startsWith('/') ? '' : '/') + apiBase;
+    }
+
+    fullBase = fullBase.replace(/\/$/, "");
+    const cleanPath = path.startsWith('/') ? path : '/' + path;
+    if (fullBase.endsWith('/api') && cleanPath.startsWith('/api/')) {
+      return fullBase + cleanPath.substring(4);
+    }
+    return fullBase + cleanPath;
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -164,13 +412,10 @@ export function WhatIfSimulator() {
   }, [history]);
 
   const fetchSessions = async () => {
+        if (!userId || !authState.token || !mainSessionId) return;
     try {
-      // const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/chat/sessions?user_id=${localStorage.getItem('user_email') || 'anonymous'}`);
-      const token = localStorage.getItem('auth_token');
-      const userId = localStorage.getItem('user_id');
-      console.log("Fetching sessions for user_id:", userId);
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/sessions?user_id=${userId}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+      const res = await fetch(getHttpUrl(`/api/chat/sessions?main_session_id=${mainSessionId}&feature=what_if`), {
+        headers: { 'Authorization': `Bearer ${authState.token}` }
       });
       if (res.ok) {
         const data = await res.json();
@@ -181,18 +426,78 @@ export function WhatIfSimulator() {
     }
   };
 
+  const saveSessionHistoryToBackend = async (threadId: string, currentUserId: string, currentMainSessionId: string, msgs: any[]) => {
+    if (msgs.length > 0 && authState.token) {
+      const firstUserMessage = msgs.find(m => m.role === 'user');
+      const firstLine = firstUserMessage ? firstUserMessage.content.split('\n')[0].trim() : "New Simulation";
+      const title = firstLine.length > 50 ? firstLine.substring(0, 50) + "..." : firstLine;
+
+      try {
+        await fetch(getHttpUrl('/api/chat/save-session'), {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${authState.token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            thread_id: threadId,
+            user_id: currentUserId,
+            main_session_id: currentMainSessionId,
+            title: title,
+            feature: "what_if",
+            messages: msgs
+          })
+        });
+      } catch (error) {
+        console.error("Failed to save session:", error);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (userId && mainSessionId) {
+        const localThreads = getThreadList(userId);
+        localThreads.forEach(thread => {
+          const msgs = loadSessionHistoryFromLocal(thread.session_id || thread.id);
+          if (msgs.length > 0) {
+            const firstUserMessage = msgs.find(m => m.role === 'user');
+            const firstLine = firstUserMessage ? firstUserMessage.content.split('\n')[0].trim() : "New Simulation";
+            const title = firstLine.length > 50 ? firstLine.substring(0, 50) + "..." : firstLine;
+
+            const payload = JSON.stringify({
+              thread_id: thread.session_id || thread.id,
+              user_id: userId,
+              main_session_id: mainSessionId,
+              title: title,
+              feature: "what_if",
+              messages: msgs
+            });
+            navigator.sendBeacon(getHttpUrl('/api/chat/save-session'), new Blob([payload], { type: 'application/json' }));
+          }
+        });
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [currentSessionId, messages, userId, mainSessionId]);
+
   const loadSession = async (sessionId: string) => {
+    if (!userId || !authState.token) return;
     setLoading(true);
     setCurrentSessionId(sessionId);
-    setMessages([]);
+
+    const localHistory = loadSessionHistoryFromLocal(sessionId);
+    if (localHistory.length > 0) {
+      setMessages(localHistory);
+      setLoading(false);
+      return;
+    }
+
     setHistory([]);
     try {
-      // const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/chat/history/${sessionId}?user_id=${localStorage.getItem('user_email') || 'anonymous'}`);
-      const token = localStorage.getItem('token');
-      const userId = localStorage.getItem('user_id');
-      console.log("Loading history for user_id:", userId);
-      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/chat/history/${sessionId}?user_id=${userId}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+      const res = await fetch(getHttpUrl(`/api/chat/history/${sessionId}?main_session_id=${mainSessionId}&feature=what_if`), {
+        headers: { 'Authorization': `Bearer ${authState.token}` }
       });
       if (res.ok) {
         const historyData = await res.json();
@@ -212,6 +517,34 @@ export function WhatIfSimulator() {
     }
   };
 
+  const handleDeleteSession = async (e: React.MouseEvent, threadId: string) => {
+    e.stopPropagation();
+    if (!userId || !mainSessionId || !authState.token) return;
+    if (loading) return;
+    if (!window.confirm("Are you sure you want to delete this simulation?")) return;
+
+    try {
+      const res = await fetch(getHttpUrl(`/api/chat/session/${threadId}?main_session_id=${mainSessionId}`), {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${authState.token}` }
+      });
+
+      if (res.ok) {
+        setSessions(prev => {
+          const updated = prev.filter(s => s.session_id !== threadId);
+          saveThreadList(userId, updated);
+          return updated;
+        });
+        if (currentSessionId === threadId) {
+          setMessages([]);
+          startNewChat();
+        }
+      }
+    } catch (err) {
+      console.error("Failed to delete session:", err);
+    }
+  };
+
   const startNewChat = () => {
     setCurrentSessionId(crypto.randomUUID());
     setMessages([]);
@@ -224,43 +557,47 @@ export function WhatIfSimulator() {
       return;
     }
 
+    if (!userId || !mainSessionId) {
+      setError("User session not initialized. Please try logging in again.");
+      return;
+    }
+
     setLoading(true);
     setError('');
     setHistory([]); // Reset history for the current run
     setStreamingContent('');
     setStatusMessage('Initiating simulation...');
 
-    const newUserMessage = { role: 'user', content: text };
-    setMessages(prev => [...prev, newUserMessage]);
+    const newUserMessage: Message = { role: 'user', content: text };
+    const updatedWithUser = [...messages, newUserMessage];
+    setMessages(updatedWithUser);
     setQuery('');
 
-    // Robust WebSocket URL construction (handles CloudShell port mapping)
-    const getWsUrl = () => {
-      let apiBase = import.meta.env.VITE_API_BASE_URL || window.location.origin;
-      if (!apiBase.startsWith('http')) {
-        let origin = window.location.origin.replace(/\/$/, "");
-        if (origin.includes('5173-cs-')) { // CloudShell Hack: If we are on port 5173 (frontend), swap to 8080 (backend)
-          origin = origin.replace('5173-cs-', '8080-cs-');
-        }
-        apiBase = `${origin}${apiBase.startsWith('/') ? '' : '/'}${apiBase}`;
-      }
-      apiBase = apiBase.replace(/\/$/, "");
-      let wsUrl = apiBase.replace(/^http/, "ws");
-      const path = wsUrl.endsWith('/api') ? '/ws/plan-design-what-if' : '/api/ws/plan-design-what-if';
-      return wsUrl + path;
-    };
+    // If this is the first interaction, add to sessions list with generated title
+    if (messages.length === 0) {
+      const firstLine = text.split('\n')[0].trim();
+      const title = firstLine.length > 50 ? firstLine.substring(0, 50) + "..." : firstLine;
+      const newSession = { session_id: currentSessionId, title };
+      setSessions(prev => {
+        if (prev.find(s => s.session_id === currentSessionId)) return prev;
+        const updated = [newSession, ...prev];
+        saveThreadList(userId, updated);
+        return updated;
+      });
+      saveSessionHistoryToBackend(currentSessionId, userId, mainSessionId, updatedWithUser);
+    }
 
-    const wsUrl = getWsUrl();
+    const wsUrl = getHttpUrl('/api/ws/plan-design-what-if').replace(/^http/, "ws");
     const socket = new WebSocket(wsUrl);
     wsRef.current = socket;
-    const userId = localStorage.getItem('user_id');
+
     socket.onopen = () => {
       socket.send(JSON.stringify({
         query: text,
         thread_id: currentSessionId,
-        // user_id: localStorage.getItem('user_email') || 'anonymous',
         user_id: userId,
-        plan_context: {} 
+        main_session_id: mainSessionId,
+        plan_context: {}
       }));
     };
 
@@ -279,16 +616,19 @@ export function WhatIfSimulator() {
         } 
         else if (data.type === 'final_result') {
           const result = data.data;
-          const assistantMessage = {
+          const assistantMessage: Message = {
             role: 'assistant',
             content: result.final_response,
             simulation: result.simulation_results,
             history: result.agent_interaction_history
           };
-          setMessages(prev => [...prev, assistantMessage]);
+          setMessages((prev: Message[]) => {
+            const final = [...prev, assistantMessage];
+            saveSessionHistoryToBackend(currentSessionId, userId, mainSessionId, final);
+            return final;
+          });
           setHistory(result.agent_interaction_history);
           setStreamingContent('');
-          setLoading(false);
         } 
         else if (data.type === 'done') {
           setLoading(false);
@@ -357,11 +697,20 @@ export function WhatIfSimulator() {
               {sessions.map(s => (
                 <button 
                   key={s.session_id} 
-                  style={{...styles.sessionItem, backgroundColor: currentSessionId === s.session_id ? '#eff6ff' : 'transparent'}}
+                  style={{...styles.sessionItem, backgroundColor: currentSessionId === s.session_id ? '#eff6ff' : 'transparent', justifyContent: 'space-between'}}
                   onClick={() => loadSession(s.session_id)}
                 >
-                  <MessageSquare size={14} style={{flexShrink: 0}} />
-                  <span style={styles.sessionTitle}>{s.title}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
+                    <MessageSquare size={14} style={{flexShrink: 0}} />
+                    <span style={styles.sessionTitle}>{s.title}</span>
+                  </div>
+                  {isSidebarOpen && (
+                    <Trash2 
+                      size={14} 
+                      onClick={(e) => handleDeleteSession(e, s.session_id)} 
+                      style={{ flexShrink: 0, opacity: 0.7 }} 
+                    />
+                  )}
                 </button>
               ))}
             </div>
@@ -399,61 +748,65 @@ export function WhatIfSimulator() {
                   <div style={msg.role === 'user' ? styles.userBubble : styles.assistantBubble}>
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
                     
-                    {msg.simulation?.impacts && (
+                    {(msg.simulation?.scenario?.data?.metrics || msg.simulation?.trajectory) && (
                       <div style={styles.chartContainer}>
-                        <h3 style={styles.chartTitle}>Metric Comparison: Before vs. After</h3>
-                        <div style={styles.metricsGrid}>
-                          {msg.simulation.impacts.map((imp: any, idx: number) => (
-                            <div key={idx} style={styles.metricCard}>
-                              <div style={styles.metricHeader}>
-                                <span style={styles.metricName}>{imp.metric}</span>
-                                <span style={{
-                                  ...styles.metricDelta, 
-                                  color: imp.direction?.toLowerCase().includes('up') ? '#10b981' : '#ef4444'
-                                }}>
-                                  {imp.delta}
-                                </span>
-                              </div>
-                              <div style={styles.barTrack}>
-                                <div 
-                                  style={{
-                                    ...styles.barCurrent, 
-                                    width: (() => {
-                                      const cur = parseFloat(imp.currentValue?.replace(/[^0-9.]/g, ''));
-                                      const proj = parseFloat(imp.projectedValue?.replace(/[^0-9.]/g, ''));
-                                      if (!isNaN(cur) && !isNaN(proj) && (cur !== 0 || proj !== 0)) {
-                                        return `${(cur / Math.max(cur, proj)) * 95}%`;
-                                      }
-                                      return '60%';
-                                    })()
-                                  }} 
-                                  title={`Current: ${imp.currentValue}`}>
-                                  <span style={styles.barLabel}>Before: {imp.currentValue}</span>
+                        {msg.simulation?.scenario?.data?.metrics && (
+                          <>
+                            <h3 style={styles.chartTitle}>Metric Comparison: Before vs. After</h3>
+                            <div style={styles.metricsGrid}>
+                              {Object.entries(msg.simulation.scenario.data.metrics).map(([name, imp]: [string, any], idx: number) => (
+                                <div key={idx} style={styles.metricCard}>
+                                  <div style={styles.metricHeader}>
+                                    <span style={styles.metricName}>{name}</span>
+                                    <span style={{
+                                      ...styles.metricDelta, 
+                                      color: imp.direction?.toLowerCase().includes('up') ? '#10b981' : '#ef4444'
+                                    }}>
+                                      {imp.delta}
+                                    </span>
+                                  </div>
+                                  <div style={styles.barTrack}>
+                                    <div 
+                                      style={{
+                                        ...styles.barCurrent, 
+                                        width: (() => {
+                                          const cur = parseFloat(imp.current?.replace(/[^0-9.]/g, ''));
+                                          const proj = parseFloat(imp.projected?.replace(/[^0-9.]/g, ''));
+                                          if (!isNaN(cur) && !isNaN(proj) && (cur !== 0 || proj !== 0)) {
+                                            return `${(cur / Math.max(cur, proj)) * 95}%`;
+                                          }
+                                          return '60%';
+                                        })()
+                                      }} 
+                                      title={`Current: ${imp.current}`}>
+                                      <span style={styles.barLabel}>Before: {imp.current}</span>
+                                    </div>
+                                  </div>
+                                  <div style={styles.barTrack}>
+                                    <div 
+                                      style={{
+                                        ...styles.barProjected, 
+                                        width: (() => {
+                                          const cur = parseFloat(imp.current?.replace(/[^0-9.]/g, ''));
+                                          const proj = parseFloat(imp.projected?.replace(/[^0-9.]/g, ''));
+                                          if (!isNaN(cur) && !isNaN(proj) && (cur !== 0 || proj !== 0)) {
+                                            return `${(proj / Math.max(cur, proj)) * 95}%`;
+                                          }
+                                          return imp.direction?.toLowerCase().includes('up') ? '85%' : '40%';
+                                        })(), 
+                                        backgroundColor: imp.direction?.toLowerCase().includes('up') ? '#10b981' : '#ef4444'
+                                      }} 
+                                      title={`Projected: ${imp.projected}`}
+                                    >
+                                      <span style={styles.barLabel}>After: {imp.projected}</span>
+                                    </div>
+                                  </div>
                                 </div>
-                              </div>
-                              <div style={styles.barTrack}>
-                                <div 
-                                  style={{
-                                    ...styles.barProjected, 
-                                    width: (() => {
-                                      const cur = parseFloat(imp.currentValue?.replace(/[^0-9.]/g, ''));
-                                      const proj = parseFloat(imp.projectedValue?.replace(/[^0-9.]/g, ''));
-                                      if (!isNaN(cur) && !isNaN(proj) && (cur !== 0 || proj !== 0)) {
-                                        return `${(proj / Math.max(cur, proj)) * 95}%`;
-                                      }
-                                      return imp.direction?.toLowerCase().includes('up') ? '85%' : '40%';
-                                    })(), 
-                                    backgroundColor: imp.direction?.toLowerCase().includes('up') ? '#10b981' : '#ef4444'
-                                  }} 
-                                  title={`Projected: ${imp.projectedValue}`}
-                                >
-                                  <span style={styles.barLabel}>After: {imp.projectedValue}</span>
-                                </div>
-                              </div>
+                              ))}
                             </div>
-                          ))}
-                        </div>
-                        {msg.simulation.trajectory && <TrajectoryChart data={msg.simulation.trajectory} />}
+                          </>
+                        )}
+                        {msg.simulation?.trajectory && <PlotlyTrajectoryChart trajectory={msg.simulation.trajectory} />}
                       </div>
                     )}
                   </div>
@@ -461,7 +814,7 @@ export function WhatIfSimulator() {
               ))}
               {loading && (
                 <div style={styles.assistantRow}>
-                  <div style={styles.assistantBubble}>
+                  <div style={{...styles.assistantBubble, display: 'flex', alignItems: 'flex-start', gap: '8px'}}> {/* Ensure Loader2 is used correctly */}
                     <div style={{display: 'flex', alignItems: streamingContent ? 'flex-start' : 'center', gap: '8px'}}>
                       {!streamingContent && <Loader2 size={16} className="spinner" />}
                       {streamingContent ? (
@@ -510,13 +863,13 @@ export function WhatIfSimulator() {
 
           {/* Bottom Drawer for Agent Cycle */}
           {isAgentCycleOpen && (
-            <div style={styles.drawerOverlay}>
-              <div style={styles.drawer}>
-                <div style={styles.drawerHeader}>
+            <div style={styles.modalOverlay} onClick={() => setIsAgentCycleOpen(false)}>
+              <div style={styles.sideDrawer} onClick={(e) => e.stopPropagation()}>
+                <div style={styles.sideDrawerHeader}>
                   <span style={styles.drawerTitle}><Activity size={16} /> Agent Cycle</span>
-                  <button style={styles.closeDrawerBtn} onClick={() => setIsAgentCycleOpen(false)}><X size={18} /></button>
+                  <button style={styles.closeSideDrawerBtn} onClick={() => setIsAgentCycleOpen(false)}><X size={18} /></button>
                 </div>
-                <div style={styles.drawerContent}>
+                <div style={styles.sideDrawerContent}>
                   <HistorySection history={history} />
                   <div ref={drawerEndRef} />
                 </div>
@@ -732,33 +1085,54 @@ const styles: Record<string, React.CSSProperties> = {
     position: 'relative',
     zIndex: 10,
   },
-  drawerOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    top: 0,
-    backgroundColor: 'rgba(0,0,0,0.2)',
-    zIndex: 10,
+  modalOverlay: {
+    position: 'fixed',
+    inset: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backdropFilter: 'blur(4px)',
+    zIndex: 1000,
     display: 'flex',
-    flexDirection: 'column',
     justifyContent: 'flex-end',
+    transition: 'opacity 0.25s',
   },
-  drawer: {
-    height: '60%',
+  chartDrawer: {
+    width: 'min(650px, 94vw)',
+    height: '100%',
     background: '#ffffff',
-    borderTop: '1px solid #e2e8f0',
-    boxShadow: '0 -4px 20px rgba(0,0,0,0.1)',
+    boxShadow: '-8px 0 40px rgba(0,0,0,0.18)',
     display: 'flex',
     flexDirection: 'column',
+    borderLeft: '1px solid #e2e8f0',
+    animation: 'slideIn 0.3s cubic-bezier(0.32, 0.72, 0, 1)',
   },
-  drawerHeader: {
-    padding: '12px 20px',
-    borderBottom: '1px solid #f1f5f9',
+  sideDrawer: {
+    width: 'min(560px, 94vw)',
+    height: '100%',
+    background: '#ffffff',
+    boxShadow: '-8px 0 40px rgba(0,0,0,0.18)',
+    display: 'flex',
+    flexDirection: 'column',
+    borderLeft: '1px solid #e2e8f0',
+  },
+  sideDrawerHeader: {
+    padding: '1rem 1.25rem',
+    borderBottom: '1px solid #f0f0f0',
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    background: '#f8fafc',
+    background: '#ffffff',
+    flexShrink: 0,
+  },
+  closeSideDrawerBtn: {
+    border: '1px solid #e5e7eb',
+    background: 'transparent',
+    color: '#6b7280',
+    cursor: 'pointer',
+    padding: '0.4rem',
+    borderRadius: '6px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   drawerTitle: {
     fontSize: '13px',
@@ -770,16 +1144,15 @@ const styles: Record<string, React.CSSProperties> = {
     textTransform: 'uppercase',
     letterSpacing: '0.05em',
   },
-  closeDrawerBtn: {
-    background: 'none',
-    border: 'none',
-    cursor: 'pointer',
-    color: '#94a3b8',
-  },
-  drawerContent: {
+  sideDrawerContent: {
     flex: 1,
-    overflowY: 'auto',
     padding: '20px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    overflow: 'auto',
+    background: '#f8fafc',
   },
   chartContainer: {
     padding: '16px',

@@ -9,10 +9,10 @@ import {
   removeStoredToken
 } from "../../lib/authApi";
 
-type AuthUser = { email: string; token: string };
+type AuthUser = { email: string; token: string; userId: string; mainSessionId: string };
 
 type AuthState = {
-  user: { email: string } | null;
+  user: { email: string; userId: string; mainSessionId?: string } | null;
   loading: boolean;
   error: string | null;
   token: string | null;
@@ -20,7 +20,7 @@ type AuthState = {
 };
 
 type AuthAction =
-  | { type: "SET_USER"; payload: { email: string } | null }
+  | { type: "SET_USER"; payload: { email: string; user_id: string; main_session_id?: string } | null }
   | { type: "SET_TOKEN"; payload: string | null }
   | { type: "SET_LOADING"; payload: boolean }
   | { type: "SET_ERROR"; payload: string | null }
@@ -39,7 +39,12 @@ const initialState: AuthState = {
 function authReducer(state: AuthState, action: AuthAction): AuthState {
   switch (action.type) {
     case "SET_USER":
-      return { ...state, user: action.payload };
+      return { 
+        ...state, 
+        user: action.payload 
+          ? { email: action.payload.email, userId: action.payload.user_id, mainSessionId: action.payload.main_session_id } 
+          : null 
+      };
     case "SET_TOKEN":
       return { ...state, token: action.payload };
     case "SET_LOADING":
@@ -52,7 +57,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
         allUsers: state.allUsers.some(u => u.email === action.payload.email)
           ? state.allUsers
           : [...state.allUsers, action.payload],
-        user: { email: action.payload.email },
+        user: { email: action.payload.email, userId: action.payload.userId, mainSessionId: action.payload.mainSessionId },
         token: action.payload.token
       };
     case "SWITCH_USER": {
@@ -60,7 +65,7 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
       if (targetUser) {
         return {
           ...state,
-          user: { email: targetUser.email },
+          user: { email: targetUser.email, userId: targetUser.userId, mainSessionId: targetUser.mainSessionId },
           token: targetUser.token
         };
       }
@@ -120,7 +125,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStoredToken(response.access_token);
       dispatch({
         type: "ADD_USER",
-        payload: { email: response.email, token: response.access_token }
+        payload: { 
+          email: response.email, 
+          token: response.access_token, 
+          userId: response.user_id,
+          mainSessionId: response.main_session_id 
+        }
       });
     } catch (error: unknown) {
       const message =
@@ -143,7 +153,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStoredToken(response.access_token);
       dispatch({
         type: "ADD_USER",
-        payload: { email: response.email, token: response.access_token }
+        payload: { 
+          email: response.email, 
+          token: response.access_token, 
+          userId: response.user_id,
+          mainSessionId: response.main_session_id 
+        }
       });
     } catch (error: unknown) {
       const message =
@@ -217,4 +232,3 @@ export function useAuth() {
   }
   return context;
 }
-

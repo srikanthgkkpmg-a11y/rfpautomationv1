@@ -20,6 +20,8 @@ export interface TokenResponse {
   access_token: string;
   token_type: string;
   email: string;
+  user_id: string;
+  main_session_id: string;
 }
 
 export async function register(email: string, password: string): Promise<TokenResponse> {
@@ -62,7 +64,7 @@ export async function login(email: string, password: string): Promise<TokenRespo
   }
 }
 
-export async function getCurrentUser(token: string): Promise<{ email: string }> {
+export async function getCurrentUser(token: string): Promise<{ email: string; user_id: string; main_session_id?: string }> {
   const response = await fetch(`${API_BASE_URL}/auth/me`, {
     headers: { Authorization: `Bearer ${token}` }
   });
