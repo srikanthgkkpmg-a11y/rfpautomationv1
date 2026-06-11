@@ -1788,7 +1788,7 @@ class LangGraphOrchestrator:
                             print(f"DEBUG: After update - ADP year: {year['year']}, 'after': {year['after']} (type: {type(year['after'])})")
 
                     if "Cost" in metric:
-                    if "Cost" in metric or "Budget" in metric:
+                    # if "Cost" in metric or "Budget" in metric:
                         delta_val = values["delta"]
                         delta = self._parse_money(delta_val)
                         print(f"DEBUG: Cost delta_val (raw): {delta_val}")
