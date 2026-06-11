@@ -1063,12 +1063,73 @@ class AgentState(TypedDict):
 class LangGraphOrchestrator:
     VALID_ROUTE_KEYS = {"sql", "recommend", "rag", "simulate", "multi"}
 
+    # async def _llm_call_with_retry(self, payload: dict, max_retries: int = 5):
+    #     """
+    #     Robust retry wrapper for LLM calls with exponential backoff + jitter.
+    #     Handles rate limits, transient failures, and gateway errors.
+    #     """
+
+    #     base_delay = 1  # seconds
+
+    #     for attempt in range(max_retries):
+    #         try:
+    #             async with self.llm_semaphore:
+    #                 await asyncio.sleep(0.2)  # small smoothing delay
+    #                 print(f"🔍 LLM Request Attempt {attempt + 1}:")
+    #                 print(f"   Model: {payload.get('model', 'NOT SET')}")
+    #                 print(f"   Messages length: {len(payload.get('messages', []))}")
+                    
+    #                 data = await invoke_llm_json(payload)
+
+    #             # ✅ Handle API gateway returning JSONResponse (error)
+    #             if isinstance(data, JSONResponse):
+    #                 error_body = json.loads(data.body.decode())
+    #                 print(f"❌ Gateway Error Response:")
+    #                 print(f"   Status Code: {getattr(data, 'status_code', 'Unknown')}")
+    #                 print(f"   Error Body: {json.dumps(error_body, indent=2)}")
+                    
+    #                 error_msg = str(error_body)
+
+    #                 # Detect retryable errors
+    #                 if "rate limit" in error_msg.lower() or "timeout" in error_msg.lower():
+    #                     raise Exception(error_msg)
+    #                 else:
+    #                     # Non-retryable error → fail fast
+    #                     return data
+
+    #             return data  # ✅ success
+
+    #         except Exception as e:
+    #             err_str = str(e).lower()
+
+    #             is_retryable = any(word in err_str for word in [
+    #                 "rate limit",
+    #                 "timeout",
+    #                 "temporarily unavailable",
+    #                 "connection",
+    #                 "server error"
+    #             ])
+
+    #             if not is_retryable:
+    #                 print(f"❌ Non-retryable LLM error: {e}")
+    #                 raise
+
+    #             # ✅ Compute exponential backoff with jitter
+    #             delay = base_delay * (2 ** attempt)
+    #             jitter = random.uniform(0, 0.5)
+    #             sleep_time = delay + jitter
+
+    #             print(f"⚠️ Retry {attempt+1}/{max_retries} in {sleep_time:.2f}s due to: {e}")
+
+    #             await asyncio.sleep(sleep_time)
+
+    #     raise Exception("❌ Max retries exceeded for LLM call")
+
     async def _llm_call_with_retry(self, payload: dict, max_retries: int = 5):
         """
         Robust retry wrapper for LLM calls with exponential backoff + jitter.
         Handles rate limits, transient failures, and gateway errors.
         """
-
         base_delay = 1  # seconds
 
         for attempt in range(max_retries):
@@ -1080,24 +1141,47 @@ class LangGraphOrchestrator:
                     print(f"   Messages length: {len(payload.get('messages', []))}")
                     
                     data = await invoke_llm_json(payload)
-
-                # ✅ Handle API gateway returning JSONResponse (error)
-                if isinstance(data, JSONResponse):
-                    error_body = json.loads(data.body.decode())
-                    print(f"❌ Gateway Error Response:")
-                    print(f"   Status Code: {getattr(data, 'status_code', 'Unknown')}")
-                    print(f"   Error Body: {json.dumps(error_body, indent=2)}")
                     
-                    error_msg = str(error_body)
+                    # Handle dict error responses (your current issue)
+                    if isinstance(data, dict) and 'error' in data:
+                        error_msg = str(data.get('error', 'Unknown error'))
+                        print(f"❌ Gateway Error (dict):")
+                        print(f"   Error: {error_msg}")
+                        print(f"   Full response: {json.dumps(data, indent=2)}")
+                        
+                        # Check if it's retryable
+                        if any(word in error_msg.lower() for word in ["rate limit", "timeout", "temporarily unavailable"]):
+                            raise Exception(f"Retryable gateway error: {error_msg}")
+                        else:
+                            # Convert dict error to JSONResponse for consistent handling
+                            return JSONResponse(
+                                content=json.dumps(data),
+                                status_code=500
+                            )
 
-                    # Detect retryable errors
-                    if "rate limit" in error_msg.lower() or "timeout" in error_msg.lower():
-                        raise Exception(error_msg)
-                    else:
-                        # Non-retryable error → fail fast
-                        return data
+                    # Handle API gateway returning JSONResponse (error)
+                    if isinstance(data, JSONResponse):
+                        error_body = json.loads(data.body.decode())
+                        print(f"❌ Gateway Error Response:")
+                        print(f"   Status Code: {getattr(data, 'status_code', 'Unknown')}")
+                        print(f"   Error Body: {json.dumps(error_body, indent=2)}")
+                        
+                        error_msg = str(error_body)
 
-                return data  # ✅ success
+                        # Detect retryable errors
+                        if any(word in error_msg.lower() for word in ["rate limit", "timeout", "503", "504"]):
+                            raise Exception(f"Retryable error: {error_msg}")
+                        else:
+                            # Non-retryable error → fail fast
+                            return data
+
+                    # Success - validate response structure
+                    if not isinstance(data, dict) or 'choices' not in data:
+                        print(f"❌ Invalid response structure: {type(data)}")
+                        print(f"   Keys: {list(data.keys()) if isinstance(data, dict) else 'N/A'}")
+                        raise Exception("Invalid LLM response structure")
+
+                    return data  # ✅ success
 
             except Exception as e:
                 err_str = str(e).lower()
@@ -1107,7 +1191,8 @@ class LangGraphOrchestrator:
                     "timeout",
                     "temporarily unavailable",
                     "connection",
-                    "server error"
+                    "server error",
+                    "retryable"
                 ])
 
                 if not is_retryable:
@@ -1124,6 +1209,7 @@ class LangGraphOrchestrator:
                 await asyncio.sleep(sleep_time)
 
         raise Exception("❌ Max retries exceeded for LLM call")
+
 
     def __init__(self, config):
         self.config = config
@@ -1169,6 +1255,35 @@ class LangGraphOrchestrator:
 
         self.llm_semaphore = asyncio.Semaphore(2)
         self.app = self._build_graph()
+
+        # Test AI Gateway
+        print(f"\n🔧 Testing AI Gateway Configuration...")
+        print(f"   AI_MODEL: {AI_MODEL}")
+        
+        # Run a quick test
+        asyncio.create_task(self._test_gateway())
+        
+    async def _test_gateway(self):
+        """Test the AI gateway with a simple request"""
+        try:
+            test_payload = {
+                "model": AI_MODEL,
+                "messages": [{"role": "user", "content": "Respond with 'OK'"}],
+                "max_tokens": 10
+            }
+            
+            result = await invoke_llm_json(test_payload)
+            
+            if isinstance(result, dict) and 'error' in result:
+                print(f"❌ Gateway test failed: {result['error']}")
+                print(f"   Consider checking AI_MODEL configuration: {AI_MODEL}")
+            elif isinstance(result, JSONResponse):
+                print(f"❌ Gateway test failed with status: {result.status_code}")
+            else:
+                print(f"✅ Gateway test successful")
+                
+        except Exception as e:
+            print(f"❌ Gateway test exception: {type(e).__name__}: {str(e)}")
 
 
 # =============================================
@@ -2075,27 +2190,75 @@ class LangGraphOrchestrator:
             return response.item.value
         except: return text
 
+    # async def _invoke_llm_with_guardrails(self, prompt: str) -> Tuple[str, int, int]:
+    #     redacted_prompt = self._apply_redaction(prompt)
+
+    #     if len(redacted_prompt) > 100000:  # Example limit
+    #         print(f"⚠️ Prompt too long: {len(redacted_prompt)} chars")
+    #         redacted_prompt = redacted_prompt[:100000]
+    
+    #     payload = {
+    #         "model": AI_MODEL,  # Use instance variable instead of global
+    #         "messages": [{"role": "user", "content": redacted_prompt}],
+    #         "temperature": 0.7,  # Add default parameters
+    #         "max_tokens": 4096
+    #     }
+        
+    #     # Log payload structure (without content)
+    #     print(f"📤 LLM Payload structure: {list(payload.keys())}")
+        
+    #     # payload = {
+    #     #     "model": AI_MODEL,
+    #     #     "messages": [{"role": "user", "content": redacted_prompt}]
+    #     # }
+    #     try:
+    #         data = await self._llm_call_with_retry(payload)
+
+    #         if isinstance(data, JSONResponse):
+    #             error_body = data.body.decode()
+    #             try:
+    #                 error_json = json.loads(error_body)
+    #                 err = error_json.get("error", "AI Gateway Error")
+    #                 detail = error_json.get("detail", "")
+    #                 # Handle dictionary errors from gateway
+    #                 if isinstance(err, dict):
+    #                     err = err.get("message", str(err))
+                    
+    #                 full_err = f"{err}: {detail}" if detail else err
+    #                 return f"LLM Call Failed: {full_err}", 0, 0
+    #                 full_err = f"{err}: {json.dumps(detail)}" if detail else str(err)
+    #                 return f"LLM Call Failed: {err}: {json.dumps(detail) if detail else ''}", 0, 0
+    #             except: 
+    #                 return f"LLM Call Failed: {error_body}", 0, 0
+    #     except Exception as e:
+    #         return f"LLM Call Failed: {str(e)}", 0, 0
+            
+    #     # Safe extraction from data dictionary
+    #     if not isinstance(data, dict):
+    #          return "LLM Call Failed: Unexpected response format from gateway", 0, 0
+             
+    #     content = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+    #     usage = data.get("usage", {})
+    #     if content: content = self._apply_redaction(content)
+    #     return content, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+
     async def _invoke_llm_with_guardrails(self, prompt: str) -> Tuple[str, int, int]:
         redacted_prompt = self._apply_redaction(prompt)
 
         if len(redacted_prompt) > 100000:  # Example limit
             print(f"⚠️ Prompt too long: {len(redacted_prompt)} chars")
             redacted_prompt = redacted_prompt[:100000]
-    
+
         payload = {
-            "model": AI_MODEL,  # Use instance variable instead of global
+            "model": AI_MODEL,
             "messages": [{"role": "user", "content": redacted_prompt}],
-            "temperature": 0.7,  # Add default parameters
+            "temperature": 0.7,
             "max_tokens": 4096
         }
         
         # Log payload structure (without content)
         print(f"📤 LLM Payload structure: {list(payload.keys())}")
         
-        # payload = {
-        #     "model": AI_MODEL,
-        #     "messages": [{"role": "user", "content": redacted_prompt}]
-        # }
         try:
             data = await self._llm_call_with_retry(payload)
 
@@ -2105,27 +2268,29 @@ class LangGraphOrchestrator:
                     error_json = json.loads(error_body)
                     err = error_json.get("error", "AI Gateway Error")
                     detail = error_json.get("detail", "")
+                    
                     # Handle dictionary errors from gateway
                     if isinstance(err, dict):
                         err = err.get("message", str(err))
                     
                     full_err = f"{err}: {detail}" if detail else err
                     return f"LLM Call Failed: {full_err}", 0, 0
-                    full_err = f"{err}: {json.dumps(detail)}" if detail else str(err)
-                    return f"LLM Call Failed: {err}: {json.dumps(detail) if detail else ''}", 0, 0
                 except: 
                     return f"LLM Call Failed: {error_body}", 0, 0
+                    
         except Exception as e:
             return f"LLM Call Failed: {str(e)}", 0, 0
             
         # Safe extraction from data dictionary
         if not isinstance(data, dict):
-             return "LLM Call Failed: Unexpected response format from gateway", 0, 0
-             
+            return "LLM Call Failed: Unexpected response format from gateway", 0, 0
+            
         content = data.get("choices", [{}])[0].get("message", {}).get("content", "")
         usage = data.get("usage", {})
-        if content: content = self._apply_redaction(content)
+        if content: 
+            content = self._apply_redaction(content)
         return content, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+
     
     def _serialize_row(self, row: dict) -> dict:
             serialized = {}
