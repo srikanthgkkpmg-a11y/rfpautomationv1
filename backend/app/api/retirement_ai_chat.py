@@ -2,11 +2,13 @@ import json
 import os
 import asyncio
 from typing import List, Dict, Any, AsyncGenerator
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_google_vertexai import ChatVertexAI
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel
 from sqlalchemy import text
+import vertexai
+from google.cloud import aiplatform
 
 class Message(BaseModel):
     role: str
@@ -14,11 +16,16 @@ class Message(BaseModel):
     sources: List[Dict[str, str]] = []
     simulation: Dict[str, Any] | None = None
     history: List[Dict[str, Any]] | None = None
-    simulation: Dict[str, Any] | None = None
-    history: List[Dict[str, Any]] | None = None
+
 from .rag import get_rag_answer, _rag_model
 from .what_if_sim_agents import orchestrator_instance
-from google.cloud import aiplatform
+
+# Initialize Vertex AI
+PROJECT_ID = os.getenv("GCP_PROJECT_ID", "your-project-id")
+LOCATION = os.getenv("VERTEX_AI_LOCATION", "us-central1")
+
+# Initialize Vertex AI once at module level
+vertexai.init(project=PROJECT_ID, location=LOCATION)
 
 async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[Dict[str, Any], None]:
     """
@@ -29,30 +36,34 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
         query = payload.get("query", "")
         thread_id = payload.get("thread_id", "default_thread")
         user_id = payload.get("user_id", "anonymous")
-        main_session_id = payload.get("main_session_id", "default_main_session") # New parameter
-        plan_id = payload.get("plan_id", "PLAN-2026-0001") # Assuming this is still relevant
+        main_session_id = payload.get("main_session_id", "default_main_session")
+        plan_id = payload.get("plan_id", "PLAN-2026-0001")
 
         if user_id == "anonymous" or not main_session_id:
             print("Warning: Processing request with incomplete session data.")
         
-        # 0. Initialize the LangChain LLM early to ensure readiness
-        model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-pro")
-        llm = ChatGoogleGenerativeAI(
-            model=model_name,
-            google_api_key=os.getenv("GEMINI_API_KEY"),
+        # 0. Initialize the Vertex AI LLM
+        # Use Vertex AI model names (e.g., gemini-1.5-pro-002, gemini-1.5-flash-002)
+        model_name = os.getenv("VERTEX_AI_MODEL", "gemini-1.5-pro-002")
+        
+        # Initialize ChatVertexAI - no API key needed, uses Application Default Credentials
+        llm = ChatVertexAI(
+            model_name=model_name,
+            project=PROJECT_ID,
+            location=LOCATION,
             streaming=True,
             temperature=0.7,
-            convert_system_message_to_human=True
+            convert_system_message_to_human=True,
+            max_output_tokens=4096,
         )
 
         # 1. Load history to provide context to the LLM
-        history = orchestrator_instance._load_history_from_db(thread_id, user_id, main_session_id) # Updated call
+        history = orchestrator_instance._load_history_from_db(thread_id, user_id, main_session_id)
 
         # 2. Signal RAG start for UI progress tracking
         yield {"type": "node_start", "node": "rag_agent"}
         
         # 3. Fetch Grounded Context strictly from the RAG engine
-        # We use to_thread because the Vertex RAG SDK call is synchronous
         rag_res: Any = await asyncio.to_thread(get_rag_answer, query)
         context_text = rag_res.get("answer", "")
         sources = rag_res.get("sources", [])
@@ -95,27 +106,53 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
         # Add current query
         langchain_messages.append(HumanMessage(content=query))
 
-        # Calculate approximate input tokens
-        input_tokens = llm.get_num_tokens(system_prompt + query + json.dumps(history))
+        # Calculate approximate input tokens using Vertex AI's token counting
+        # Note: Vertex AI models have different tokenization than Gemini API
+        try:
+            # Estimate tokens (Vertex AI doesn't have direct token counting in langchain)
+            input_text = system_prompt + query + json.dumps(history)
+            input_tokens = len(input_text) // 4  # Rough estimate: 4 chars per token
+        except:
+            input_tokens = 0
 
         # 8. Stream tokens from the model
         full_response = ""
-        async for chunk in llm.astream(langchain_messages):
-            if chunk.content:
-                # Cast to string if it's a list (some tool-calling models return lists)
-                content = chunk.content if isinstance(chunk.content, str) else "".join([c.get("text", "") for c in chunk.content])
-                full_response += content
-                yield {"type": "chunk", "data": content}
+        try:
+            async for chunk in llm.astream(langchain_messages):
+                if chunk.content:
+                    # Handle different response formats
+                    if isinstance(chunk.content, str):
+                        content = chunk.content
+                    elif isinstance(chunk.content, list):
+                        # Handle list responses from some models
+                        content = "".join([
+                            part.get("text", "") if isinstance(part, dict) else str(part) 
+                            for part in chunk.content
+                        ])
+                    else:
+                        content = str(chunk.content)
+                    
+                    full_response += content
+                    yield {"type": "chunk", "data": content}
+        except Exception as stream_error:
+            print(f"Streaming error: {stream_error}")
+            # Fallback to non-streaming if streaming fails
+            try:
+                response = await llm.ainvoke(langchain_messages)
+                full_response = response.content
+                yield {"type": "chunk", "data": full_response}
+            except Exception as fallback_error:
+                print(f"Fallback error: {fallback_error}")
+                yield {"type": "error", "data": f"Model invocation failed: {str(fallback_error)}"}
+                return
 
-        # 9. Persistence: Removed immediate saving to DB.
-        # The frontend will now handle deferred saving of the entire session.
-        # This function will only yield the response chunks.
-
-        # 10. Signal completion
+        # 9. Signal completion
         yield {"type": "done"}
 
     except Exception as e:
         print(f"Retirement AI Chat Service Error: {e}")
+        import traceback
+        traceback.print_exc()
         yield {"type": "error", "data": str(e)}
 
 async def save_session_history_to_db(thread_id: str, user_id: str, main_session_id: str, title: str, messages: List[Message], feature: str = "retirement", is_deleted: bool = False):
