@@ -1,0 +1,18 @@
+runtime: python39
+service: rfp-backend
+
+env_variables:
+  GCS_BUCKET_NAME: "your-rfp-bucket"
+  PUBSUB_TOPIC_NAME: "rfp-processing"
+
+automatic_scaling:
+  min_instances: 1
+  max_instances: 10
+
+handlers:
+- url: /api/.*
+  script: auto
+  secure: always
+
+# vpc_access_connector:
+#   name: projects/PROJECT_ID/locations/REGION/connectors/CONNECTOR_NAME

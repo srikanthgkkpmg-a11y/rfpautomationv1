@@ -1,0 +1,23 @@
+steps:
+# Build and deploy backend
+- name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+  id: 'deploy-backend'
+  args: ['gcloud', 'app', 'deploy', 'backend/app.yaml', '--project=$PROJECT_ID']
+
+# Build React app
+- name: 'node:18'
+  id: 'build-frontend'
+  dir: 'frontend'
+  args: ['npm', 'ci']
+  
+- name: 'node:18'
+  id: 'build-production'
+  dir: 'frontend'
+  env:
+    - 'REACT_APP_API_URL=https://rfp-backend-dot-${PROJECT_ID}.appspot.com/api'
+  args: ['npm', 'run', 'build']
+
+# Deploy frontend to Cloud Storage
+- name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+  id: 'deploy-frontend'
+  args: ['gsutil', '-m', 'rsync', '-r', '-d', 'frontend/build/', 'gs://your-frontend-bucket']
