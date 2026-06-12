@@ -94,26 +94,28 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
             f"RELEVANT CONTEXT FROM PLAN DOCUMENTS:\n{context_text}"
         )
 
-        langchain_messages = [SystemMessage(content=system_prompt)]
-        
-        # Add conversation history
-        for m in history:
-            if m["role"] == "user":
-                langchain_messages.append(HumanMessage(content=m["content"]))
-            elif m["role"] == "assistant":
-                langchain_messages.append(AIMessage(content=m["content"]))
-        
-        # Add current query
-        langchain_messages.append(HumanMessage(content=query))
+        # Build a single comprehensive prompt (Vertex AI compatible approach)
+        full_prompt = f"{system_prompt}\n\n"
 
-        # Calculate approximate input tokens using Vertex AI's token counting
-        # Note: Vertex AI models have different tokenization than Gemini API
-        try:
-            # Estimate tokens (Vertex AI doesn't have direct token counting in langchain)
-            input_text = system_prompt + query + json.dumps(history)
-            input_tokens = len(input_text) // 4  # Rough estimate: 4 chars per token
-        except:
-            input_tokens = 0
+        # Add conversation history
+        if history:
+            full_prompt += "Previous conversation:\n"
+            for m in history[-10:]:  # Limit to last 10 messages
+                if m["role"] == "user":
+                    full_prompt += f"User: {m['content']}\n"
+                elif m["role"] == "assistant":
+                    full_prompt += f"Assistant: {m['content']}\n"
+            full_prompt += "\n"
+
+        # Add current query
+        full_prompt += f"Current question from user: {query}\n\nPlease provide a helpful response following the instructions above."
+
+        # Create a single HumanMessage
+        langchain_messages = [HumanMessage(content=full_prompt)]
+
+        # Debug logging
+        print(f"Sending {len(langchain_messages)} messages to Vertex AI")
+        print(f"Message content length: {len(langchain_messages[0].content)}")
 
         # 8. Stream tokens from the model
         full_response = ""
@@ -139,12 +141,13 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
             # Fallback to non-streaming if streaming fails
             try:
                 response = await llm.ainvoke(langchain_messages)
-                full_response = response.content
+                full_response = response.content if response.content else "I apologize, but I couldn't generate a response."
                 yield {"type": "chunk", "data": full_response}
             except Exception as fallback_error:
                 print(f"Fallback error: {fallback_error}")
                 yield {"type": "error", "data": f"Model invocation failed: {str(fallback_error)}"}
                 return
+
 
         # 9. Signal completion
         yield {"type": "done"}
