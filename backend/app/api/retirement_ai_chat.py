@@ -53,7 +53,7 @@ async def run_retirement_chat_stream(payload: Dict[str, Any]) -> AsyncGenerator[
             location=LOCATION,
             streaming=True,
             temperature=0.7,
-            convert_system_message_to_human=True,
+            # convert_system_message_to_human=True,
             max_output_tokens=4096,
         )
 
