@@ -899,7 +899,8 @@ export const RetirementAI: React.FC = () => {
                           {message.sources.map((source, idx) => (
                             <a 
                               key={idx}
-                              href={source.uri}
+                              // href={source.uri}
+                              href={convertGcsToHttp(source.uri)}
                               target="_blank"
                               rel="noopener noreferrer"
                               style={styles.sourcePill}
@@ -947,3 +948,13 @@ export const RetirementAI: React.FC = () => {
     </div>
   );
 }
+
+const convertGcsToHttp = (uri: string) => {
+  if (uri.startsWith("gs://")) {
+    const parts = uri.replace("gs://", "").split("/");
+    const bucket = parts.shift();
+    const path = parts.join("/");
+    return `https://storage.googleapis.com/${bucket}/${path}`;
+  }
+  return uri;
+};
