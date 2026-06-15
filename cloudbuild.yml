@@ -47,7 +47,7 @@ steps:
       - |
         export BACKEND_URL=$$(gcloud run services describe backend-02jun --region us-central1 --format 'value(status.url)')
         echo "Backend URL: $$BACKEND_URL"
-        gcloud run deploy frontend-02jun \
+        gcloud run deploy plan-navigator \
           --image gcr.io/$PROJECT_ID/frontend:$COMMIT_SHA \
           --region us-central1 \
           --allow-unauthenticated \
