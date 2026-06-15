@@ -4,7 +4,6 @@ import remarkGfm from 'remark-gfm';
 import ReactDOM from 'react-dom'; // Import ReactDOM for createPortal
 import Plot from 'react-plotly.js';
 import { 
-  Plus, 
   ChevronLeft,
   ChevronRight,
   MessageSquare, 
@@ -15,9 +14,17 @@ import {
   Activity, 
   Loader2, // Re-added Loader2
   X, 
-  Trash2 
+  Trash2,
+  Edit,
+  Plus
 } from 'lucide-react';
 import { useAuth } from '../features/auth/AuthContext';
+
+interface ChatSession {
+  id: string;
+  title: string;
+  isDeleted?: boolean;
+}
 
 const HistorySection = ({ history }: { history: any[] }) => {
   if (!history || history.length === 0) return null;
@@ -98,7 +105,7 @@ const PlotlyTrajectoryChart: React.FC<PlotlyTrajectoryChartProps> = ({ trajector
     switch (metricKey) {
       case 'participation': return 'Participation Rate';
       case 'deferral': return 'Average Deferral Rate';
-      case 'adp': return 'ADP Test Spread';
+      // case 'adp': return 'ADP Test Spread';
       case 'cost': return 'Total Annual Plan Cost';
       default: return metricKey.replace(/([A-Z])/g, ' $1').replace(/^./, (str) => str.toUpperCase());
     }
@@ -107,8 +114,7 @@ const PlotlyTrajectoryChart: React.FC<PlotlyTrajectoryChartProps> = ({ trajector
   const getAxisFormat = (metricKey: string) => {
     switch (metricKey) {
       case 'participation':
-      case 'deferral':
-      case 'adp': return '.1%'; // Percentage format
+      case 'deferral': return '.1%'; // Formats decimals as percentages (e.g., 0.75 to 75.0%)
       case 'cost': return '$,.0f'; // Currency format
       default: return '';
     }
@@ -263,11 +269,42 @@ interface Message {
   history?: any[];
 }
 
+const WELCOME_MESSAGE_CLEAN = "Welcome to What-If simulator. I will help you simulate the impact of your plan change. Describe a Plan change.";
+const WELCOME_MESSAGE: Message = {
+  role: "assistant",
+  content: "Welcome to What-If simulator. I will help you simulate the impact of your plan change. Describe a Plan change, or choose one from below."
+};
+
+const MAIN_SESSION_KEY = "main_retirement_ai_session_id";
+const MAIN_SESSION_EXPIRATION_KEY = "main_retirement_ai_session_expiration";
 const SESSION_STORAGE_KEY_PREFIX = "what_if_session_";
 const THREAD_LIST_KEY_PREFIX = "what_if_thread_list_";
 const LAST_ACTIVE_THREAD_KEY_PREFIX = "what_if_last_active_thread_";
 
-const loadSessionHistoryFromLocal = (threadId: string): any[] => {
+const generateUUID = () => {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+};
+
+const generateAndStoreMainSessionId = (currentUserId: string): string => {
+  const storedSessionId = localStorage.getItem(MAIN_SESSION_KEY);
+  const storedExpiration = localStorage.getItem(MAIN_SESSION_EXPIRATION_KEY);
+  const now = Date.now();
+
+  if (storedSessionId && storedExpiration && parseInt(storedExpiration, 10) > now) {
+    return storedSessionId;
+  } else {
+    const newSessionId = generateUUID();
+    const expirationTime = now + 30 * 24 * 60 * 60 * 1000;
+    localStorage.setItem(MAIN_SESSION_KEY, newSessionId);
+    localStorage.setItem(MAIN_SESSION_EXPIRATION_KEY, expirationTime.toString());
+    return newSessionId;
+  }
+};
+
+const loadSessionHistoryFromLocal = (threadId: string): Message[] => {
   if (!threadId) return [];
   try {
     const stored = sessionStorage.getItem(SESSION_STORAGE_KEY_PREFIX + threadId);
@@ -277,14 +314,14 @@ const loadSessionHistoryFromLocal = (threadId: string): any[] => {
   }
 };
 
-const saveSessionHistoryToLocal = (threadId: string, msgs: any[]) => {
+const saveSessionHistoryToLocal = (threadId: string, msgs: Message[]) => {
   if (!threadId) return;
   try {
     sessionStorage.setItem(SESSION_STORAGE_KEY_PREFIX + threadId, JSON.stringify(msgs));
   } catch (error) {}
 };
 
-const getThreadList = (currentUserId: string | null): any[] => {
+const getThreadList = (currentUserId: string | null): ChatSession[] => {
   if (!currentUserId) return [];
   try {
     const stored = localStorage.getItem(THREAD_LIST_KEY_PREFIX + currentUserId);
@@ -294,7 +331,7 @@ const getThreadList = (currentUserId: string | null): any[] => {
   }
 };
 
-const saveThreadList = (currentUserId: string | null, threads: any[]) => {
+const saveThreadList = (currentUserId: string | null, threads: ChatSession[]) => {
   if (!currentUserId) return;
   try {
     localStorage.setItem(THREAD_LIST_KEY_PREFIX + currentUserId, JSON.stringify(threads));
@@ -323,9 +360,13 @@ export function WhatIfSimulator() {
 
   // UI State
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const assistantContentRef = useRef<string>("");
+  const typingQueue = useRef<string>("");
   const [isAgentCycleOpen, setIsAgentCycleOpen] = useState(false);
   const [isSimulateHovered, setIsSimulateHovered] = useState(false);
-  const [sessions, setSessions] = useState<any[]>([]);
+  const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editingSessionTitle, setEditingSessionTitle] = useState<string>("");
   const [currentSessionId, setCurrentSessionId] = useState<string>("");
   const [userId, setUserId] = useState<string | null>(null);
   const [mainSessionId, setMainSessionId] = useState<string | null>(null);
@@ -343,22 +384,26 @@ export function WhatIfSimulator() {
       const email = user.email;
       const uuid = user.userId;
       setUserId(uuid);
-      const msid = user.mainSessionId || "";
+      const msid = user.mainSessionId || generateAndStoreMainSessionId(email);
       setMainSessionId(msid);
 
       const storedThreads = getThreadList(email);
       if (storedThreads.length > 0) {
         setSessions(storedThreads);
         const lastActive = localStorage.getItem(`${LAST_ACTIVE_THREAD_KEY_PREFIX}${email}_${msid}`);
-        const initialId = lastActive || storedThreads[0].session_id;
+        const initialId = lastActive || storedThreads[0].id;
         setCurrentSessionId(initialId);
         const localHistory = loadSessionHistoryFromLocal(initialId);
-        if (localHistory.length > 0) setMessages(localHistory);
+        setMessages(localHistory.length > 0 ? localHistory : [WELCOME_MESSAGE]);
       } else {
-        const newId = crypto.randomUUID();
+        const newId = generateUUID();
         setCurrentSessionId(newId);
+        setMessages([WELCOME_MESSAGE]);
+        const newThread = { id: newId, title: "New Simulation" };
+        setSessions([newThread]);
+        saveThreadList(email, [newThread]);
+        localStorage.setItem(`${LAST_ACTIVE_THREAD_KEY_PREFIX}${email}_${msid}`, newId);
       }
-
       fetchSessions();
     }
   }, [user, authState.loading]);
@@ -385,8 +430,8 @@ export function WhatIfSimulator() {
     const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
     let origin = window.location.origin;
 
-    if (origin.includes(':5173')) origin = origin.replace(':5173', ':8080');
-    if (origin.includes('5173-cs-')) origin = origin.replace('5173-cs-', '8080-cs-');
+    if (origin.includes(':5173')) origin = origin.replace(':5173', ':8000');
+    if (origin.includes('5173-cs-')) origin = origin.replace('5173-cs-', '8000-cs-');
 
     let fullBase = "";
     if (apiBase.startsWith('http')) {
@@ -418,22 +463,31 @@ export function WhatIfSimulator() {
         headers: { 'Authorization': `Bearer ${authState.token}` }
       });
       if (res.ok) {
-        const data = await res.json();
-        setSessions(data);
+        const backendSessions = await res.json();
+        if (!Array.isArray(backendSessions)) return;
+
+        const localThreads = getThreadList(userId);
+        const mergedSessions = backendSessions.map((bs: any) => {
+          const sessionId = bs.id || bs.session_id;
+          const local = localThreads.find(lt => lt.id === sessionId);
+          return { id: sessionId, title: bs.title || local?.title || "Untitled Simulation" };
+        });
+        setSessions(mergedSessions);
+        saveThreadList(userId, mergedSessions);
       }
     } catch (err) {
       console.error('Failed to fetch sessions');
     }
   };
 
-  const saveSessionHistoryToBackend = async (threadId: string, currentUserId: string, currentMainSessionId: string, msgs: any[]) => {
+  const saveSessionHistoryToBackend = async (threadId: string, currentUserId: string, currentMainSessionId: string, msgs: Message[], isDeleted = false) => {
     if (msgs.length > 0 && authState.token) {
       const firstUserMessage = msgs.find(m => m.role === 'user');
       const firstLine = firstUserMessage ? firstUserMessage.content.split('\n')[0].trim() : "New Simulation";
       const title = firstLine.length > 50 ? firstLine.substring(0, 50) + "..." : firstLine;
 
       try {
-        await fetch(getHttpUrl('/api/chat/save-session'), {
+        const res = await fetch(getHttpUrl('/api/chat/save-session'), {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${authState.token}`,
@@ -445,9 +499,17 @@ export function WhatIfSimulator() {
             main_session_id: currentMainSessionId,
             title: title,
             feature: "what_if",
+            is_deleted: isDeleted,
             messages: msgs
           })
         });
+        if (res.ok) {
+          setSessions(prev => {
+            const updated = prev.map(s => s.id === threadId ? { ...s, title: title } : s);
+            saveThreadList(currentUserId, updated);
+            return updated;
+          });
+        }
       } catch (error) {
         console.error("Failed to save session:", error);
       }
@@ -459,18 +521,19 @@ export function WhatIfSimulator() {
       if (userId && mainSessionId) {
         const localThreads = getThreadList(userId);
         localThreads.forEach(thread => {
-          const msgs = loadSessionHistoryFromLocal(thread.session_id || thread.id);
+          const msgs = loadSessionHistoryFromLocal(thread.id);
           if (msgs.length > 0) {
             const firstUserMessage = msgs.find(m => m.role === 'user');
             const firstLine = firstUserMessage ? firstUserMessage.content.split('\n')[0].trim() : "New Simulation";
             const title = firstLine.length > 50 ? firstLine.substring(0, 50) + "..." : firstLine;
 
             const payload = JSON.stringify({
-              thread_id: thread.session_id || thread.id,
+              thread_id: thread.id,
               user_id: userId,
               main_session_id: mainSessionId,
               title: title,
               feature: "what_if",
+              is_deleted: !!thread.isDeleted,
               messages: msgs
             });
             navigator.sendBeacon(getHttpUrl('/api/chat/save-session'), new Blob([payload], { type: 'application/json' }));
@@ -509,6 +572,8 @@ export function WhatIfSimulator() {
         if (lastAssistant) {
           setHistory(lastAssistant.history);
         }
+        // Save to session storage after fetching to avoid redundant API calls
+        saveSessionHistoryToLocal(sessionId, historyData);
       }
     } catch (err) {
       setError('Failed to load session history.');
@@ -521,36 +586,69 @@ export function WhatIfSimulator() {
     e.stopPropagation();
     if (!userId || !mainSessionId || !authState.token) return;
     if (loading) return;
-    if (!window.confirm("Are you sure you want to delete this simulation?")) return;
+    if (!window.confirm("Remove this chat from history?")) return;
 
-    try {
-      const res = await fetch(getHttpUrl(`/api/chat/session/${threadId}?main_session_id=${mainSessionId}`), {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${authState.token}` }
-      });
+    // Deferred delete: Hide from UI, mark in localStorage list
+    setSessions(prev => {
+      const updated = prev.map(s => s.id === threadId ? { ...s, isDeleted: true } : s);
+      saveThreadList(userId, updated);
+      return updated;
+    });
 
-      if (res.ok) {
-        setSessions(prev => {
-          const updated = prev.filter(s => s.session_id !== threadId);
-          saveThreadList(userId, updated);
-          return updated;
-        });
-        if (currentSessionId === threadId) {
-          setMessages([]);
-          startNewChat();
-        }
+    if (currentSessionId === threadId) {
+      const remainingVisible = sessions.filter(s => s.id !== threadId && !s.isDeleted);
+      if (remainingVisible.length > 0) {
+        loadSession(remainingVisible[0].id);
+      } else {
+        startNewChat();
       }
-    } catch (err) {
-      console.error("Failed to delete session:", err);
     }
   };
 
+  const handleRenameSession = async (threadId: string, newTitle: string) => {
+    if (!newTitle.trim() || !userId) {
+      setEditingSessionId(null);
+      return;
+    }
+    setSessions(prev => {
+      const updated = prev.map(s => s.id === threadId ? { ...s, title: newTitle } : s);
+      saveThreadList(userId, updated);
+      return updated;
+    });
+    setEditingSessionId(null);
+  };
+
   const startNewChat = () => {
-    setCurrentSessionId(crypto.randomUUID());
-    setMessages([]);
+    const newId = generateUUID();
+    setCurrentSessionId(newId);
+    setMessages([WELCOME_MESSAGE]);
     setHistory([]);
     setQuery('');
+    typingQueue.current = "";
+    assistantContentRef.current = "";
+
+    const newThread = { id: newId, title: "New Simulation" };
+    setSessions(prev => {
+      const updated = [newThread, ...prev];
+      saveThreadList(userId, updated);
+      return updated;
+    });
+    localStorage.setItem(`${LAST_ACTIVE_THREAD_KEY_PREFIX}${userId}_${mainSessionId}`, newId);
   };
+
+  // Character-by-character typing effect for consistency
+  useEffect(() => {
+    if (!loading && typingQueue.current.length === 0) return;
+    const interval = setInterval(() => {
+      if (typingQueue.current.length > 0) {
+        const increment = typingQueue.current.length > 50 ? 8 : 1;
+        const chars = typingQueue.current.slice(0, increment);
+        typingQueue.current = typingQueue.current.slice(increment);
+        setStreamingContent(prev => prev + chars);
+      }
+    }, 15);
+    return () => clearInterval(interval);
+  }, [loading]);
 
   const sendQuery = async (text: string) => {
     if (!text?.trim()) {
@@ -568,20 +666,25 @@ export function WhatIfSimulator() {
     setStreamingContent('');
     setStatusMessage('Initiating simulation...');
 
+    let currentMsgs = messages;
+    // Clean first message if it's the initial welcome
+    if (messages.length === 1 && messages[0].content === WELCOME_MESSAGE.content) {
+      currentMsgs = [{ ...messages[0], content: WELCOME_MESSAGE_CLEAN }];
+    }
+
     const newUserMessage: Message = { role: 'user', content: text };
-    const updatedWithUser = [...messages, newUserMessage];
+    const updatedWithUser = [...currentMsgs, newUserMessage];
     setMessages(updatedWithUser);
     setQuery('');
 
     // If this is the first interaction, add to sessions list with generated title
-    if (messages.length === 0) {
+    if (messages.length === 1) {
       const firstLine = text.split('\n')[0].trim();
       const title = firstLine.length > 50 ? firstLine.substring(0, 50) + "..." : firstLine;
-      const newSession = { session_id: currentSessionId, title };
+      // Update title locally immediately
       setSessions(prev => {
-        if (prev.find(s => s.session_id === currentSessionId)) return prev;
-        const updated = [newSession, ...prev];
-        saveThreadList(userId, updated);
+        const updated = prev.map(s => s.id === currentSessionId ? { ...s, title } : s);
+        if (userId) saveThreadList(userId, updated);
         return updated;
       });
       saveSessionHistoryToBackend(currentSessionId, userId, mainSessionId, updatedWithUser);
@@ -612,22 +715,23 @@ export function WhatIfSimulator() {
           setHistory(prev => [...prev, data.step]);
         } 
         else if (data.type === 'chunk') {
-          setStreamingContent(prev => prev + data.data);
+          typingQueue.current += data.data;
         } 
         else if (data.type === 'final_result') {
           const result = data.data;
+          // Capture actual final response for disclaimer trigger
           const assistantMessage: Message = {
             role: 'assistant',
             content: result.final_response,
             simulation: result.simulation_results,
-            history: result.agent_interaction_history
+            history: result.agent_interaction_history || []
           };
           setMessages((prev: Message[]) => {
             const final = [...prev, assistantMessage];
             saveSessionHistoryToBackend(currentSessionId, userId, mainSessionId, final);
             return final;
           });
-          setHistory(result.agent_interaction_history);
+          setHistory(result.agent_interaction_history || []);
           setStreamingContent('');
         } 
         else if (data.type === 'done') {
@@ -675,7 +779,7 @@ export function WhatIfSimulator() {
         <div style={styles.header}>
           <div>
             <h1 style={styles.title}>What-If Simulator</h1>
-            <p style={styles.subtitle}>Describe a plan design change in plain English. AI projects the impact on participation, deferral, ADP test, and total cost.</p>
+            <p style={styles.subtitle}>Describe a plan design change in plain English. AI projects the impact on participation, deferral, and total cost.</p>
           </div>
         </div>
       </header>
@@ -694,21 +798,61 @@ export function WhatIfSimulator() {
           
           {isSidebarOpen && (
             <div style={styles.sessionList}>
-              {sessions.map(s => (
+              {sessions.filter(s => !s.isDeleted).map(s => (
                 <button 
-                  key={s.session_id} 
-                  style={{...styles.sessionItem, backgroundColor: currentSessionId === s.session_id ? '#eff6ff' : 'transparent', justifyContent: 'space-between'}}
-                  onClick={() => loadSession(s.session_id)}
+                  key={s.id} 
+                  style={{
+                    ...styles.sessionItem, 
+                    backgroundColor: currentSessionId === s.id ? '#eff6ff' : 'transparent',
+                    color: currentSessionId === s.id ? '#2563eb' : '#475569',
+                    fontWeight: currentSessionId === s.id ? 600 : 400,
+                    justifyContent: 'space-between'
+                  }}
+                  onClick={() => {
+                    if (editingSessionId !== s.id) {
+                      loadSession(s.id);
+                    }
+                  }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden', flexGrow: 1 }}>
                     <MessageSquare size={14} style={{flexShrink: 0}} />
-                    <span style={styles.sessionTitle}>{s.title}</span>
+                    {editingSessionId === s.id ? (
+                      <input
+                        type="text"
+                        value={editingSessionTitle}
+                        onChange={(e) => setEditingSessionTitle(e.target.value)}
+                        onBlur={() => handleRenameSession(s.id, editingSessionTitle)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.currentTarget.blur();
+                          } else if (e.key === 'Escape') {
+                            setEditingSessionId(null);
+                            setEditingSessionTitle("");
+                          }
+                        }}
+                        autoFocus
+                        style={{ flexGrow: 1, padding: '4px 6px', borderRadius: '4px', border: '1px solid #ccc', fontSize: '13px', backgroundColor: '#fff', color: '#1e293b' }}
+                      />
+                    ) : (
+                      <span style={styles.sessionTitle}>{s.title}</span>
+                    )}
                   </div>
                   {isSidebarOpen && (
                     <Trash2 
                       size={14} 
-                      onClick={(e) => handleDeleteSession(e, s.session_id)} 
+                      onClick={(e) => handleDeleteSession(e, s.id)} 
                       style={{ flexShrink: 0, opacity: 0.7 }} 
+                    />
+                  )}
+                  {isSidebarOpen && editingSessionId !== s.id && (
+                    <Edit
+                      size={14}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingSessionId(s.id);
+                        setEditingSessionTitle(s.title);
+                      }}
+                      style={{ flexShrink: 0, opacity: 0.7, cursor: 'pointer' }}
                     />
                   )}
                 </button>
@@ -730,19 +874,6 @@ export function WhatIfSimulator() {
         <div style={styles.mainArea}>
           <div style={styles.chatScrollArea}>
             <div style={styles.messagesContainer}>
-              {messages.length === 0 && !loading && (
-                <div style={styles.emptyState}>
-                  <p style={{marginBottom: '20px', color: '#64748b'}}>Describe a change to see the projected impact:</p>
-                  <div style={styles.samplesGrid}>
-                    {samples.map((sample) => (
-                      <button key={sample} type="button" onClick={() => handleSampleClick(sample)} style={styles.sampleButton}>
-                        {sample}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               {messages.map((msg, i) => (
                 <div key={i} style={msg.role === 'user' ? styles.userRow : styles.assistantRow}>
                   <div style={msg.role === 'user' ? styles.userBubble : styles.assistantBubble}>
@@ -754,7 +885,9 @@ export function WhatIfSimulator() {
                           <>
                             <h3 style={styles.chartTitle}>Metric Comparison: Before vs. After</h3>
                             <div style={styles.metricsGrid}>
-                              {Object.entries(msg.simulation.scenario.data.metrics).map(([name, imp]: [string, any], idx: number) => (
+                              {Object.entries(msg.simulation.scenario.data.metrics)
+                                .filter(([name]) => !name.toUpperCase().includes('ADP'))
+                                .map(([name, imp]: [string, any], idx: number) => (
                                 <div key={idx} style={styles.metricCard}>
                                   <div style={styles.metricHeader}>
                                     <span style={styles.metricName}>{name}</span>
@@ -809,9 +942,28 @@ export function WhatIfSimulator() {
                         {msg.simulation?.trajectory && <PlotlyTrajectoryChart trajectory={msg.simulation.trajectory} />}
                       </div>
                     )}
+                    {msg.role === 'assistant' && msg.content !== WELCOME_MESSAGE.content && msg.content !== WELCOME_MESSAGE_CLEAN && (
+                      <div style={{ marginTop: '20px', fontSize: '12px', color: '#64748b', fontStyle: 'italic', borderTop: '1px solid #e2e8f0', paddingTop: '12px', textAlign: 'center' }}>
+                        AI-generated outputs are approximate and should be independently reviewed before making any financial decisions.
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
+
+              {messages.length === 1 && !loading && (
+                <div style={{ ...styles.emptyState, height: 'auto', padding: '0 0 40px 0' }}>
+                  <p style={{ marginBottom: '20px', color: '#64748b', fontSize: '14px' }}>Suggested scenarios to simulate:</p>
+                  <div style={styles.samplesGrid}>
+                    {samples.map((sample) => (
+                      <button key={sample} type="button" onClick={() => handleSampleClick(sample)} style={styles.sampleButton}>
+                        {sample}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {loading && (
                 <div style={styles.assistantRow}>
                   <div style={{...styles.assistantBubble, display: 'flex', alignItems: 'flex-start', gap: '8px'}}> {/* Ensure Loader2 is used correctly */}

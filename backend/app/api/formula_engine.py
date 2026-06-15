@@ -64,9 +64,6 @@ def load_formula_definitions(csv_path: str) -> Dict:
     # 🔥 ✅ CRITICAL: FORCE OVERRIDES
     log_section("APPLYING CRITICAL DEPENDENCY OVERRIDES")
 
-    formulas["ADP Spread"] = formulas.get("ADP Spread", {})
-    formulas["ADP Spread"]["dependencies"] = ["ADP (NHCE)", "ADP (HCE)"]
-
     formulas["Participation Rate"]["dependencies"] = [
         "Participants", "Eligible Population"
     ]
@@ -76,7 +73,6 @@ def load_formula_definitions(csv_path: str) -> Dict:
     ]
 
     log("✅ Overrides applied:", "DEBUG")
-    log(f"ADP Spread → {formulas['ADP Spread']['dependencies']}", "DEBUG")
 
     return formulas
 
@@ -126,18 +122,6 @@ class FormulaRegistry:
             ctx.get("Employer Match per Participant List", [])
         )
 
-        self.functions["ADP (NHCE)"] = lambda ctx: (
-            sum(ctx.get("NHCE Deferrals", [])) / max(len(ctx.get("NHCE Deferrals", [])), 1)
-        )
-
-        self.functions["ADP (HCE)"] = lambda ctx: (
-            sum(ctx.get("HCE Deferrals", [])) / max(len(ctx.get("HCE Deferrals", [])), 1)
-        )
-        # self.functions["ADP (HCE)"] = lambda ctx: sum(ctx["HCE Deferrals"]) / len(ctx["HCE Deferrals"])
-
-        self.functions["ADP Spread"] = lambda ctx: (
-            ctx["ADP (NHCE)"] - ctx["ADP (HCE)"]
-        )
 
     # -----------------------------------------
     # ✅ Compute with dependency tracing
@@ -195,7 +179,6 @@ def simulate_metrics(registry: FormulaRegistry, base_context: Dict, scenario: Di
     trajectory = {
         "participation": [],
         "deferral": [],
-        "adp": [],
         "cost": []
     }
 
@@ -250,9 +233,6 @@ def simulate_metrics(registry: FormulaRegistry, base_context: Dict, scenario: Di
         ctx_before["Deferral Rate"] = d_before
         ctx_after["Deferral Rate"] = d_after
 
-        adp_before = registry.compute("ADP Spread", ctx_before)
-        adp_after = registry.compute("ADP Spread", ctx_after)
-
         # ✅ Generate per-participant match list (simplified)
 
         match_before = registry.compute("Employer Match per Participant", ctx_before)
@@ -264,7 +244,6 @@ def simulate_metrics(registry: FormulaRegistry, base_context: Dict, scenario: Di
 
         log(f"Participation: {p_before} → {p_after}", "RESULT")
         log(f"Deferral: {d_before} → {d_after}", "RESULT")
-        log(f"ADP: {adp_before} → {adp_after}", "RESULT")
         log(f"Cost: {cost_before} → {cost_after}", "RESULT")
 
         # ---------------------------------
@@ -282,13 +261,6 @@ def simulate_metrics(registry: FormulaRegistry, base_context: Dict, scenario: Di
             "year": year,
             "before": d_before,
             "after": d_after
-        })
-
-        log(f"Appending ADP: year={year}, before={adp_before}, after={adp_after}", "DEBUG")
-        trajectory["adp"].append({
-            "year": year,
-            "before": adp_before,
-            "after": adp_after
         })
 
         log(f"Appending Cost: year={year}, before={cost_before}, after={cost_after}", "DEBUG")

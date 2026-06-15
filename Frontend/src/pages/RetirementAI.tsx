@@ -375,8 +375,8 @@ export const RetirementAI: React.FC = () => {
     const apiBase = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
     let origin = window.location.origin;
 
-    if (origin.includes(':5173')) origin = origin.replace(':5173', ':8080');
-    if (origin.includes('5173-cs-')) origin = origin.replace('5173-cs-', '8080-cs-');
+    if (origin.includes(':5173')) origin = origin.replace(':5173', ':8000');
+    if (origin.includes('5173-cs-')) origin = origin.replace('5173-cs-', '8000-cs-');
 
     let fullBase = "";
     if (apiBase.startsWith('http')) {
@@ -466,7 +466,7 @@ export const RetirementAI: React.FC = () => {
     e.stopPropagation();
     if (!userId || !mainSessionId || !authState.token) return;
     if (isLoading) return;
-    if (!window.confirm("Hide this chat? It will be deleted from the database on logout.")) return;
+    if (!window.confirm("Remove this chat from history?")) return;
 
     // Deferred delete: Hide from UI, mark in localStorage list
     setSessions(prev => {

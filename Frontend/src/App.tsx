@@ -17,6 +17,7 @@ import { Usage } from "./pages/Usage";
 import { DataSchema } from "./pages/DataSchema";
 import { isAdminEmail } from "./lib/user";
 import "./App.css";
+import Disclaimer from "./components/Disclaimer";
 
 function ProtectedLayout() {
   const { state } = useAuth();
@@ -49,6 +50,7 @@ function ProtectedLayout() {
               />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            <Disclaimer/>
           </main>
         </div>
       </div>

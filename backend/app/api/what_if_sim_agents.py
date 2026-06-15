@@ -1251,7 +1251,7 @@ class LangGraphOrchestrator:
         # ✅ Formula Engine
         self.formula_defs = load_formula_definitions("equations.csv")
         print("\n🔍 FINAL DEP CHECK:")
-        print(self.formula_defs["ADP Spread"])
+        # print(self.formula_defs["ADP Spread"])
         self.formula_registry = FormulaRegistry(self.formula_defs)
 
         # ✅ Scenario Engine
@@ -1898,13 +1898,14 @@ class LangGraphOrchestrator:
                             year["after"] += delta
                             print(f"DEBUG: After update - Deferral year: {year['year']}, 'after': {year['after']} (type: {type(year['after'])})")
 
-                    if "ADP" in metric:
-                        delta = self._parse_delta(values["delta"])
-                        print(f"DEBUG: ADP delta parsed: {delta} (type: {type(delta)})")
-                        for year in trajectory.get("adp", []):
-                            print(f"DEBUG: Before update - ADP year: {year['year']}, 'after': {year['after']} (type: {type(year['after'])})")
-                            year["after"] += delta
-                            print(f"DEBUG: After update - ADP year: {year['year']}, 'after': {year['after']} (type: {type(year['after'])})")
+                    # 06JUNE26 <SGK>
+                    # if "ADP" in metric:
+                    #     delta = self._parse_delta(values["delta"])
+                    #     print(f"DEBUG: ADP delta parsed: {delta} (type: {type(delta)})")
+                    #     for year in trajectory.get("adp", []):
+                    #         print(f"DEBUG: Before update - ADP year: {year['year']}, 'after': {year['after']} (type: {type(year['after'])})")
+                    #         year["after"] += delta
+                    #         print(f"DEBUG: After update - ADP year: {year['year']}, 'after': {year['after']} (type: {type(year['after'])})")
 
                     if "Cost" in metric:
                     # if "Cost" in metric or "Budget" in metric:
@@ -2213,7 +2214,7 @@ class LangGraphOrchestrator:
                     if metrics:
                         impact_details = "\n".join([
                             f"- {name}: {m.get('current')} → {m.get('projected')} (Delta: {m.get('delta')})"
-                            for name, m in metrics.items()
+                            for name, m in metrics.items() if "ADP" not in name.upper()
                         ])
                         synthesis_prompt_parts.append(f"Impacts:\n{impact_details}")
 
