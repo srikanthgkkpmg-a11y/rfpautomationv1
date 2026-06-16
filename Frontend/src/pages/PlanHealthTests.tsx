@@ -38,6 +38,7 @@ interface CardViewModel {
   status: TestStatus;
   benchmark: string;
   recommendationDescription: string;
+  recommendationTitle: string;
   impact: string;
   effort: string;
 }
@@ -97,12 +98,12 @@ export function PlanHealthTests() {
         const payload = (await response.json()) as PlanHealthResponse;
         if (cancelled) return;
 
-        const recommendationByPlanTest = new Map<string, { description: string; status?: string }>();
+        const recommendationByPlanTest = new Map<string, { description: string; status?: string; title?: string;}>();
         for (const rec of payload.recommendations) {
           const key = `${(rec as PlanRecommendation & { planId?: string }).planId ?? ""}-${rec.testId}`;
           const existing = recommendationByPlanTest.get(key);
           if (!existing || recommendationPriority(rec.status) > recommendationPriority(existing.status)) {
-            recommendationByPlanTest.set(key, { description: rec.description, status: rec.status });
+            recommendationByPlanTest.set(key, { description: rec.description, status: rec.status, title: (rec as any).title, });
           }
         }
 
@@ -122,6 +123,8 @@ export function PlanHealthTests() {
             benchmark: test.benchmark ?? "-",
             recommendationDescription:
               recommendationByPlanTest.get(recKey)?.description || test.recommendation || "No recommendation description available.",
+            recommendationTitle:
+            recommendationByPlanTest.get(recKey)?.title || test.name,
             impact: test.impact ?? "-",
             effort: test.effort ?? "-",
           });
@@ -286,7 +289,7 @@ export function PlanHealthTests() {
                                   <div style={{...styles.cardAccent, background: statusStyle.accent}} />
                                   <div style={styles.cardContent}>
                                     <div style={styles.cardHeader}>
-                                      <h3 style={styles.cardTitle}>{card.name}</h3>
+                                      <h3 style={styles.cardTitle}>{card.recommendationTitle}</h3>
                                       <span style={{...styles.badge, background: statusStyle.badgeBg, color: statusStyle.badgeColor, borderColor: statusStyle.badgeBorder}}>
                                         {card.status === "fail" ? "Action Required" : card.status.toUpperCase()}
                                       </span>

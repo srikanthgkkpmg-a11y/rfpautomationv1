@@ -284,6 +284,7 @@ def get_all_plan_health():
                 "benchmark": dt.get("benchmark"),
                 "description": dt.get("description"),
                 "recommendation": rec.get("description") if rec else None,
+                "recommendationTitle": rec.get("title") if rec else None,
                 "impact": dt.get("impact"),
                 "effort": dt.get("effort"),
             })

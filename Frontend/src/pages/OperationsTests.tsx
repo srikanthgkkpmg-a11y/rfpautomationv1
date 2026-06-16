@@ -9,6 +9,7 @@ interface OperationTest {
   planId: string;
   id: string;
   name: string;
+  recommendationTitle?: string;
   category: string;
   status: string | null;
   currentValue: string | null;
@@ -93,7 +94,7 @@ function OperationCard({ test }: { test: OperationTest }) {
     >
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "8px" }}>
-        <div style={{ fontWeight: 600, fontSize: "0.875rem", color: "#111827" }}>{test.name}</div>
+        <div style={{ fontWeight: 600, fontSize: "0.875rem", color: "#111827" }}>{test.recommendationTitle || test.name}</div>
         <span
           style={{
             background: cfg.bg,
