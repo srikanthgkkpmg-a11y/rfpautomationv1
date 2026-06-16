@@ -120,7 +120,7 @@ export function PlanCheckUp() {
           key={item.testId}
           style={{
             borderBottom: "1px solid #f3f4f6",
-            background: isOpen ? "#fafafa" : "#fff",
+            background: isOpen ? "#eef2ff" : "#fff",
           }}
         >
           <div
@@ -175,21 +175,16 @@ export function PlanCheckUp() {
           {isOpen && (
             <div
               style={{
-                background: "#f9fafb",
-                borderTop: "1px solid #f3f4f6",
-                padding: "16px 20px 16px 62px",
+                background: isOpen ? "#eef2ff" : "#f9fafb",
+                borderTop: "1px solid #e0e7ff",
+                padding: "8px 20px 12px 84px",
                 fontSize: 13,
               }}
             >
-              {item.recommendationTitle && (
-                <div style={{ fontWeight: 700, fontSize: 14, color: "#111827", marginBottom: 6 }}>
-                  {item.recommendationTitle}
-                </div>
-              )}
               {item.recommendation && (
-                <p style={{ color: "#374151", marginBottom: 10, lineHeight: 1.6 }}>{item.recommendation}</p>
+                <p style={{ color: "#374151", margin: 0, lineHeight: 1.5 }}>{item.recommendation}</p>
               )}
-              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: item.aiExplanation ? 10 : 0 }}>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: item.recommendation ? 4 : 0, }}>
                 {item.impact && (
                   <span style={{ fontSize: 12, background: "#f3f4f6", borderRadius: 6, padding: "3px 10px", color: "#6b7280" }}>
                     Impact: <strong style={{ color: "#374151" }}>{item.impact}</strong>
