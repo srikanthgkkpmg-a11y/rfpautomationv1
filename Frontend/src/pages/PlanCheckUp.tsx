@@ -147,7 +147,7 @@ export function PlanCheckUp() {
                 }}
               />
               <div>
-                <div style={{ fontWeight: 600, fontSize: 14, color: "#111827" }}>{item.name}</div>
+                <div style={{ fontWeight: 600, fontSize: 14, color: "#111827" }}>{item.recommendationTitle?.trim() || item.name}</div>
                 <div style={{ color: "#9ca3af", fontSize: 12, marginTop: 2 }}>
                   {typeof item.value === "number"
                     ? `${(item.value * 100).toFixed(2)}%`
