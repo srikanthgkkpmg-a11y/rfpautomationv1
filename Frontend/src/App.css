@@ -1,32 +1,32 @@
 :root {
   /* Core Colors */
-  --dark-blue: #002338;
+  --dark-blue: #040505;
   --pacific-blue: #00B8F5;
-  --dark-purple: #510D8C;
+  --dark-purple: #C20029;
   --dark-pink: #AB0D82;
   --dark-green: #098E7E;
   --kpmg-blue: #003380;
   --cobalt: #1E43E2;
-
+ 
   /* Mid Tones */
   --blue: #78D2FF;
-  --purple: #7213EA;
+  --purple: #C20029;
   --pink: #FD349C;
   --green: #00C0AE;
-
+ 
   /* Light Variants */
   --light-blue: #ACEAFF;
-  --light-purple: #B457FF;
+  --light-purple: #C20029;
   --light-pink: #FFA3DA;
   --light-green: #63EBDA;
-
+ 
   /* Greyscale */
   --gray-1: #333333;
   --gray-2: #666666;
   --gray-3: #989898;
   --gray-4: #B2B2B2;
   --gray-5: #E5E5E5;
-
+ 
   /* Base */
   --white: #FFFFFF;
 }
