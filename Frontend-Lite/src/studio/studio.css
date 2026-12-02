@@ -1,0 +1,110 @@
+/* RFP Studio (ported from Frontend-Lite-2). Loaded only on /studio routes. */
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/source-serif-4/600.css";
+@import "@fontsource/source-serif-4/700.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Vanguard-inspired design tokens — serious, document-grade financial services */
+@layer base {
+  :root {
+    --background: 42 27% 96%;          /* #F7F5F0 warm off-white */
+    --foreground: 0 0% 11%;            /* #1C1C1C ink */
+
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 11%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 11%;
+
+    --primary: 356 76% 34%;            /* #96151D vanguard red */
+    --primary-foreground: 42 27% 96%;
+    --primary-hover: 356 76% 27%;      /* #7A1118 */
+    /* Softer red for header document actions — same hue, lower saturation */
+    --primary-soft: 356 48% 42%;
+    --primary-soft-hover: 356 48% 36%;
+    --primary-soft-foreground: 42 27% 96%;
+
+    --secondary: 42 20% 92%;
+    --secondary-foreground: 0 0% 11%;
+
+    --muted: 42 18% 90%;
+    --muted-foreground: 0 0% 35%;      /* #5A5A5A */
+
+    --accent: 41 53% 54%;              /* #C8A24B gold */
+    --accent-foreground: 0 0% 11%;
+
+    --success: 150 41% 31%;            /* #2F6F4E */
+    --success-foreground: 0 0% 100%;
+
+    --warning: 30 75% 41%;             /* #B8741A */
+    --warning-foreground: 0 0% 100%;
+
+    --destructive: 356 76% 34%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 42 18% 86%;              /* #E5E2DA */
+    --input: 42 18% 86%;
+    --ring: 356 76% 34%;
+
+    --radius: 0.25rem;
+
+    --shadow-card: 0 1px 2px hsl(0 0% 0% / 0.04), 0 1px 3px hsl(0 0% 0% / 0.06);
+    --shadow-elevated: 0 4px 12px hsl(0 0% 0% / 0.08);
+
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 0 0% 11%;
+    --sidebar-primary: 356 76% 34%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 42 20% 92%;
+    --sidebar-accent-foreground: 0 0% 11%;
+    --sidebar-border: 42 18% 86%;
+    --sidebar-ring: 356 76% 34%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html, body {
+    @apply bg-background text-foreground;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  h1, h2, h3, h4, h5 {
+    font-family: 'Source Serif 4', Georgia, serif;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  /* Numeric tabular for tables/timers */
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+
+@layer components {
+  .card-surface {
+    @apply bg-card border border-border;
+    box-shadow: var(--shadow-card);
+  }
+}
+
+@keyframes metadata-slide {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(320%);
+    opacity: 0.35;
+  }
+}

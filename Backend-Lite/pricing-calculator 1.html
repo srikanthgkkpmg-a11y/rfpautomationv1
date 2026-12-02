@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plan Pricing Calculator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --sidebar: #f8fafc;
+      --border: #e2e8f0;
+      --border-light: #f1f5f9;
+      --text: #1e293b;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-bg: #eff6ff;
+      --low: #0f766e;
+      --low-bg: #ecfdf5;
+      --medium: #1d4ed8;
+      --medium-bg: #eff6ff;
+      --high: #6d28d9;
+      --high-bg: #f5f3ff;
+      --likely: #c2410c;
+      --likely-bg: #fff7ed;
+      --ok: #047857;
+      --ok-bg: #ecfdf5;
+      --total-bg: #dbeafe;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+      --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .app {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 8px 10px;
+      gap: 8px;
+    }
+
+    /* ── Top bar ── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 14px;
+      flex-shrink: 0;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .topbar h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: #0f172a;
+    }
+
+    .plan-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      background: var(--sidebar);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .chip strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .chip.aum {
+      background: linear-gradient(135deg, #1e40af, #2563eb);
+      border-color: transparent;
+      color: #dbeafe;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+    }
+
+    .chip.aum strong { color: #fff; font-weight: 700; }
+
+    /* ── Main split ── */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 228px 1fr;
+      gap: 8px;
+      min-height: 0;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .side-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      flex-shrink: 0;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .side-panel.rates {
+      border-color: #bfdbfe;
+      background: linear-gradient(165deg, #ffffff 0%, #f0f7ff 100%);
+    }
+
+    .panel-label {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .rate-field { margin-bottom: 9px; }
+    .rate-field:last-child { margin-bottom: 0; }
+
+    .rate-field label {
+      display: block;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text);
+      margin-bottom: 4px;
+      line-height: 1.25;
+    }
+
+    .rate-field input {
+      width: 100%;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: var(--radius-sm);
+      padding: 6px 8px;
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .rate-field input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .formula-tip {
+      display: block;
+      font-size: 9px;
+      color: #94a3b8;
+      font-weight: 400;
+      line-height: 1.15;
+      margin-top: 1px;
+    }
+
+    /* ── Table area ── */
+    .table-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      box-shadow: var(--shadow-md);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      table-layout: fixed;
+    }
+
+    th, td {
+      padding: 3px 8px;
+      text-align: right;
+      border-bottom: 1px solid var(--border-light);
+      vertical-align: middle;
+    }
+
+    th:first-child, td:first-child {
+      text-align: left;
+      width: 236px;
+      font-size: 11px;
+      white-space: normal;
+      vertical-align: middle;
+      padding-left: 10px;
+    }
+
+    th:not(:first-child), td:not(:first-child) {
+      width: calc((100% - 236px) / 4);
+      padding-right: 10px;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding-top: 7px;
+      padding-bottom: 7px;
+      border-bottom: 2px solid var(--border);
+    }
+
+    thead th:first-child {
+      background: #f8fafc;
+      color: var(--muted);
+      border-top-left-radius: var(--radius);
+    }
+
+    thead th.col-low { background: var(--low-bg); color: var(--low); }
+    thead th.col-medium { background: var(--medium-bg); color: var(--medium); }
+    thead th.col-high { background: var(--high-bg); color: var(--high); }
+    thead th.col-likely { background: var(--likely-bg); color: var(--likely); border-top-right-radius: var(--radius); }
+
+    tbody tr.input-row td {
+      background: #fafbfc;
+    }
+
+    tbody tr.input-row td:first-child {
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .row-label {
+      display: block;
+      font-weight: inherit;
+      line-height: 1.2;
+    }
+
+    tbody tr.output-row td:first-child {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    tbody tr.row-a td { background: #f8fafc; }
+    tbody tr.row-key td { background: var(--ok-bg); }
+    tbody tr.row-key td:first-child { color: var(--ok); font-weight: 600; }
+    tbody tr.row-total td { background: var(--total-bg); }
+    tbody tr.row-total td:first-child { color: #1d4ed8; font-weight: 600; }
+
+    tbody tr.row-key .calc-value,
+    tbody tr.row-total .calc-value {
+      font-weight: 700;
+      font-size: 11.5px;
+    }
+
+    tbody tr:not(.sep):hover td { background-color: #f8fafc; }
+    tbody tr.row-key:hover td { background-color: #d1fae5; }
+    tbody tr.row-total:hover td { background-color: #bfdbfe; }
+
+    tbody tr.sep td {
+      padding: 0;
+      height: 0;
+      border: none;
+      line-height: 0;
+    }
+
+    td input {
+      width: 100%;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      padding: 3px 6px;
+      font-family: var(--font);
+      font-size: 11.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      outline: none;
+      color: var(--text);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    td input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
+    }
+
+    .calc-value {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      font-size: 11.5px;
+      letter-spacing: -0.01em;
+    }
+
+    .calc-value.dim { color: #475569; font-weight: 500; }
+
+    .table-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    .table-scroll::-webkit-scrollbar { width: 5px; }
+    .table-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <h1>Plan Pricing Calculator</h1>
+      <div class="plan-chips">
+        <span class="chip"><strong>Acme Inc.</strong></span>
+        <span class="chip">No. of Employees <strong>2,500</strong></span>
+        <span class="chip">Avg Balance / Participant <strong>$75,000</strong></span>
+        <span class="chip aum">Expected AUM <strong id="sharedAum">$187,500,000</strong></span>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="side-panel rates">
+          <div class="panel-label">Fee Rates & Basis Points</div>
+          <div class="rate-field">
+            <label for="fundFeeBps">base points for Feed from VG fund</label>
+            <input type="number" id="fundFeeBps" value="7" min="0" step="0.1" />
+          </div>
+          <div class="rate-field">
+            <label for="adviceFeeBps">Advice Fee (basis points)</label>
+            <input type="number" id="adviceFeeBps" value="15" min="0" step="0.1" />
+          </div>
+          <div class="rate-field">
+            <label for="fundDiscountPct">Fund Fee Discount (%)</label>
+            <input type="number" id="fundDiscountPct" value="5" min="0" step="0.1" />
+          </div>
+          <div class="rate-field">
+            <label for="adviceDiscountPct">Advice Fee Discount (%)</label>
+            <input type="number" id="adviceDiscountPct" value="7" min="0" step="0.1" />
+          </div>
+        </div>
+      </aside>
+
+      <main class="table-panel">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Line Item</th>
+                <th class="col-low">Low Case</th>
+                <th class="col-medium">Medium Case</th>
+                <th class="col-high">High Case</th>
+                <th class="col-likely">Likely Case</th>
+              </tr>
+            </thead>
+            <tbody id="pricingBody"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const SCENARIOS = ["low", "medium", "high", "likely"];
+
+    const PLAN = { employees: 2500, avgBalance: 75000 };
+
+    const DEFAULTS = {
+      vanguardFundPct: [45, 55, 60, 60],
+      relationshipDiscount: [10, 10, 25, 25],
+      adviceAdoption: [40, 50, 70, 50],
+      fixedFee: [50000, 50000, 50000, 50000],
+      basePricePerEmployee: [12.5, 12.5, 12.5, 12.5],
+    };
+
+    function fmtCurrency(value) {
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(value);
+    }
+
+    function fmtCurrencyFull(value) {
+      return new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(value);
+    }
+
+    function parseNum(id, fallback = 0) {
+      const n = parseFloat(document.getElementById(id)?.value);
+      return Number.isFinite(n) ? n : fallback;
+    }
+
+    function getRates() {
+      return {
+        fundFeeRate: parseNum("fundFeeBps", 7) / 10000,
+        adviceFeeRate: parseNum("adviceFeeBps", 15) / 10000,
+        fundDiscountPct: parseNum("fundDiscountPct", 5) / 100,
+        adviceDiscountPct: parseNum("adviceDiscountPct", 7) / 100,
+      };
+    }
+
+    function getScenarioInput(scenario, field) {
+      const el = document.querySelector(`[data-scenario="${scenario}"][data-field="${field}"]`);
+      const n = parseFloat(el?.value);
+      return Number.isFinite(n) ? n : DEFAULTS[field][SCENARIOS.indexOf(scenario)];
+    }
+
+    function calculateScenario(scenario, employees, aum, rates) {
+      const vanguardFundPct = getScenarioInput(scenario, "vanguardFundPct") / 100;
+      const relationshipDiscount = getScenarioInput(scenario, "relationshipDiscount") / 100;
+      const adviceAdoption = getScenarioInput(scenario, "adviceAdoption") / 100;
+      const fixedFee = getScenarioInput(scenario, "fixedFee");
+      const basePricePerEmployee = getScenarioInput(scenario, "basePricePerEmployee");
+
+      const priceA = fixedFee + basePricePerEmployee * employees;
+      const discountB = priceA * relationshipDiscount;
+      const feesH = rates.fundFeeRate * aum * vanguardFundPct;
+      const discountC = feesH * rates.fundDiscountPct;
+      const feesI = aum * adviceAdoption * rates.adviceFeeRate;
+      const discountD = feesI * rates.adviceDiscountPct;
+      const totalDiscountsE = discountB + discountC + discountD;
+      const netPriceF = priceA - totalDiscountsE;
+      const totalVanguardG = feesH + feesI + netPriceF;
+
+      return { priceA, discountB, feesH, discountC, feesI, discountD, totalDiscountsE, netPriceF, totalVanguardG };
+    }
+
+    function buildTable() {
+      const rows = [
+        { label: "Vanguard Fund %", field: "vanguardFundPct", type: "pct", defaults: DEFAULTS.vanguardFundPct },
+        { label: "Relationship Discount", field: "relationshipDiscount", type: "pct", defaults: DEFAULTS.relationshipDiscount },
+        { label: "Anticipated Advice Adoption", field: "adviceAdoption", type: "pct", defaults: DEFAULTS.adviceAdoption },
+        { label: "Fixed Fee / Plan", field: "fixedFee", type: "currency", defaults: DEFAULTS.fixedFee },
+        { label: "Base Price / Employee", field: "basePricePerEmployee", type: "currency", defaults: DEFAULTS.basePricePerEmployee },
+        { label: "Price for the Plan (A)", key: "priceA", rowClass: "row-a", formula: "Fixed Fee / Plan + Base Price / Employee × No. of Employees" },
+        { label: "Vanguard Relationship Discount (B)", key: "discountB", formula: "A × Relationship Discount" },
+        { label: "Fees from Vanguard Funds (H)", key: "feesH", formula: "base points ÷ 10,000 × Expected AUM × Vanguard Fund %" },
+        { label: "Fund Fee Discount (C)", key: "discountC", formula: "H × Fund Fee Discount %" },
+        { label: "Fees from Advice (I)", key: "feesI", formula: "Advice bps ÷ 10,000 × Expected AUM × Anticipated Advice Adoption" },
+        { label: "Advice Fee Discount (D)", key: "discountD", formula: "I × Advice Fee Discount %" },
+        { label: "Total Discounts (E = B+C+D)", key: "totalDiscountsE", formula: "B + C + D" },
+        { label: "Net Price (F = A - E)", key: "netPriceF", rowClass: "row-key", formula: "A - E" },
+        { label: "Total Fees to Vanguard (G = H + I + F)", key: "totalVanguardG", rowClass: "row-total", formula: "H + I + F" },
+      ];
+
+      const tbody = document.getElementById("pricingBody");
+      tbody.innerHTML = "";
+
+      rows.forEach((row) => {
+        const tr = document.createElement("tr");
+
+        if (row.sep) {
+          tr.className = "sep";
+          tr.innerHTML = "<td colspan='5'></td>";
+          tbody.appendChild(tr);
+          return;
+        }
+
+        tr.className = row.field ? "input-row" : "output-row " + (row.rowClass || "");
+        const labelTd = document.createElement("td");
+        labelTd.innerHTML = row.formula
+          ? `<span class="row-label">${row.label}</span><span class="formula-tip">${row.formula}</span>`
+          : `<span class="row-label">${row.label}</span>`;
+        labelTd.title = row.formula ? `${row.label}: ${row.formula}` : row.label;
+        tr.appendChild(labelTd);
+
+        if (row.field) {
+          SCENARIOS.forEach((scenario, idx) => {
+            const td = document.createElement("td");
+            const input = document.createElement("input");
+            input.dataset.scenario = scenario;
+            input.dataset.field = row.field;
+            input.type = "number";
+            input.step = row.type === "pct" ? "0.1" : row.field === "basePricePerEmployee" ? "0.01" : "1000";
+            input.min = "0";
+            input.value = row.defaults[idx];
+            input.addEventListener("input", recalculate);
+            td.appendChild(input);
+            tr.appendChild(td);
+          });
+        } else {
+          SCENARIOS.forEach((scenario) => {
+            const td = document.createElement("td");
+            const span = document.createElement("span");
+            span.className = "calc-value" + (!row.rowClass ? " dim" : "");
+            span.dataset.scenario = scenario;
+            span.dataset.key = row.key;
+            span.textContent = "$0";
+            td.appendChild(span);
+            tr.appendChild(td);
+          });
+        }
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    function recalculate() {
+      const aum = PLAN.employees * PLAN.avgBalance;
+      const rates = getRates();
+
+      document.getElementById("sharedAum").textContent = fmtCurrency(aum);
+
+      SCENARIOS.forEach((scenario) => {
+        const result = calculateScenario(scenario, PLAN.employees, aum, rates);
+
+        Object.entries(result).forEach(([key, value]) => {
+          document.querySelectorAll(`[data-scenario="${scenario}"][data-key="${key}"]`).forEach((el) => {
+            el.textContent = fmtCurrencyFull(value);
+          });
+        });
+      });
+    }
+
+    buildTable();
+    ["fundFeeBps", "adviceFeeBps", "fundDiscountPct", "adviceDiscountPct"]
+      .forEach((id) => document.getElementById(id).addEventListener("input", recalculate));
+    recalculate();
+  </script>
+</body>
+</html>

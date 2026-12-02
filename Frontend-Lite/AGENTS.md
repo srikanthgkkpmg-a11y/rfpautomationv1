@@ -1,0 +1,4 @@
+- App state (clients, CRM cards, NBAs, scores, toasts) lives in one React context (`src/components/vg/store.tsx`) mounted by the `_hub` layout route, so every page shares live updates without a backend.
+- The design-system stylesheet is linked from `__root.tsx` head (`?url`), not `@import`ed in `src/styles.css` — bare package `@import` doesn't resolve in this CSS pipeline.
+- Brand overrides map onto the design system's semantic tokens in `src/styles.css`; components keep their own skin.
+- Bundle the design-system package and its Fluent icons during SSR so their re-exported icons resolve consistently in preview and the published Worker.

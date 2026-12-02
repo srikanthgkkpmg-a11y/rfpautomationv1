@@ -1,0 +1,262 @@
+REQUEST FOR PROPOSAL
+Defined Contribution Plan Recordkeeping & Administration Services
+
+─────────────────────────────────────────────────────────────────────────────
+COVER PAGE
+─────────────────────────────────────────────────────────────────────────────
+
+Issued By:        Discover Financial Services, Inc.
+                  2500 Lake Cook Road
+                  Riverwoods, IL 60015
+
+RFP Coordinator:  Jennifer Walcott, Director of Benefits
+                  jennifer.walcott@discover.com
+                  (847) 232-4000 ext. 5512
+
+Date Issued:      May 1, 2026
+Questions Due:    May 22, 2026 (submit to coordinator above)
+Responses Due:    June 20, 2026, 5:00 PM Central Time
+Contract Start:   January 1, 2027
+
+Estimated Contract Value:  $1.4M – $1.8M ARR
+
+─────────────────────────────────────────────────────────────────────────────
+SECTION 1 — COMPANY OVERVIEW AND PURPOSE
+─────────────────────────────────────────────────────────────────────────────
+
+Discover Financial Services ("Discover" or "the Company") is a leading digital
+banking and payment services company headquartered in Riverwoods, Illinois.
+Discover operates through two business segments — Digital Banking and Payment
+Services — and serves millions of customers across credit cards, personal loans,
+home loans, and deposit products. As of 2025, Discover employs approximately
+19,000 full-time employees in the United States.
+
+On February 18, 2024, Capital One Financial Corporation announced an agreement
+to acquire Discover Financial Services for approximately $35.3 billion in an
+all-stock transaction. The transaction received regulatory and shareholder
+approval and closed in May 2025. Following the close, Discover operates as a
+wholly-owned subsidiary of Capital One while maintaining its existing employee
+benefit programs through at least December 31, 2026 under a transition services
+agreement.
+
+Discover is issuing this Request for Proposal to evaluate qualified retirement
+plan recordkeeping and administration service providers for its U.S. 401(k)
+Savings Plan. The current recordkeeping contract with Fidelity Investments expires
+December 31, 2026. This is a competitive rebid; the incumbent is invited to
+respond.
+
+─────────────────────────────────────────────────────────────────────────────
+SECTION 2 — PLAN STATISTICS AND PROFILE
+─────────────────────────────────────────────────────────────────────────────
+
+Plan Name:               Discover Financial Services 401(k) Savings Plan
+Plan Type:               401(k) Defined Contribution
+EIN:                     36-2517834
+Plan Year End:           December 31
+ERISA Plan Number:       001
+
+Eligible Employees:      ~16,400
+Active Participants:     14,870
+Terminated Participants
+  with Balances:         ~3,200
+Total Participants:      ~18,070
+Plan Assets (12/31/25):  $2,340,000,000
+Avg. Account Balance:    $129,400
+Annual Contributions:    ~$118M (employee + employer combined)
+Employer Match:          100% of first 4% of eligible compensation;
+                         additional discretionary contribution of up to 2%
+Auto-Enrollment:         Yes — 3% default deferral rate
+Auto-Escalation:         Yes — 1% per year up to 10%
+Roth 401(k):             Available; ~31% of active participants utilise
+After-Tax Contributions: Available
+Loans:                   Outstanding loans: 1,240; avg. balance $14,800
+Hardship Withdrawals:    Approximately 180 per year
+In-Service Withdrawals:  Available at age 59½
+Investment Options:      34 funds (target date series, core menu, company stock)
+Company Stock:           Discover/Capital One stock fund available (ESOP component)
+Self-Directed Brokerage: Currently offered via Fidelity BrokerageLink
+ERISA 3(38) Fiduciary:   Currently delegated; continuation required
+Recordkeeper:            Fidelity Investments (incumbent, contract expires 12/31/26)
+Trust/Custody:           Fidelity Management Trust Company
+Payroll Sources:         3 payroll feeds (bi-weekly, weekly for hourly, semi-monthly
+                         for executives); processed through ADP Workforce Now
+Locations:               24 U.S. states; primary offices in Riverwoods IL,
+                         Salt Lake City UT, Phoenix AZ, and Whitehall OH
+
+─────────────────────────────────────────────────────────────────────────────
+SECTION 3 — SCOPE OF SERVICES REQUIRED
+─────────────────────────────────────────────────────────────────────────────
+
+3.1 RECORDKEEPING AND ADMINISTRATION
+
+Q1.  Describe your core recordkeeping platform. Provide the year of last major
+     platform upgrade and your investment roadmap for the next 24 months.
+
+Q2.  Describe your data conversion and transition management methodology.
+     Include a sample transition timeline for a plan of our size. Who will be
+     our dedicated transition manager?
+
+Q3.  How do you handle a three-source payroll environment? Describe your payroll
+     processing SLA, error correction protocols, and cutoff times.
+
+Q4.  What is your standard turnaround time for contribution processing once the
+     payroll file is received and validated?
+
+Q5.  Describe your compliance testing capabilities for ADP/ACP, top-heavy,
+     415/416 limits, and 402(g) catch-up. Do you offer a compliance calendar and
+     proactive alerts?
+
+Q6.  Describe your approach to plan document drafting and restatement. Do you
+     maintain a prototype/volume submitter document, or do you work with
+     plan-specific documents?
+
+Q7.  How do you handle IRS/DOL regulatory changes and communicate these to plan
+     sponsors?
+
+Q8.  Describe your distribution and loan processing workflow, including timelines
+     for same-day ACH distributions.
+
+Q9.  How do you handle the company stock (ESOP) component, including dividend
+     pass-through, tender offer mechanics, and blackout period management?
+
+3.2 PARTICIPANT EXPERIENCE AND ENGAGEMENT
+
+Q10. Provide an overview of your participant website and mobile application.
+     Include screenshots or access to a demo environment. What was your mobile
+     app store rating over the past 12 months?
+
+Q11. Describe your financial wellness platform. What tools do you offer for
+     retirement readiness projections, debt management, emergency savings, and
+     holistic financial planning?
+
+Q12. Describe your managed account service (if applicable). Who is the ERISA
+     3(38) investment manager, what is the fee structure, and how many
+     participants currently use this service across your book of business?
+
+Q13. What personalisation capabilities does your platform support? Can
+     communications and the participant experience be customised to reflect
+     Discover / Capital One branding?
+
+Q14. Describe your participant communication programme. What are the default
+     communications included in your fee, and what is available at additional
+     cost?
+
+Q15. In what languages are participant materials and the online portal available?
+     We require English and Spanish at minimum.
+
+Q16. Describe your call centre operations: hours of operation, location(s),
+     average speed to answer, first-call resolution rate, and abandonment rate
+     for the prior 12 months.
+
+Q17. Describe how you support participants nearing retirement, including
+     decumulation strategies, income projection tools, and rollover/distribution
+     guidance.
+
+3.3 INVESTMENT MENU AND OVERSIGHT
+
+Q18. Describe your open-architecture investment platform. Are there any
+     restrictions on fund families, share classes, or custom models?
+
+Q19. Describe your self-directed brokerage window offering. What are the costs
+     to the plan and participant, and what guardrails (if any) do you recommend?
+
+Q20. Describe your investment consulting or advisory services available to the
+     Plan Committee. Can you support an ERISA 3(21) or 3(38) role?
+
+Q21. How do you support ESG / sustainable investment options within the menu?
+
+Q22. Describe your target-date fund evaluation process and whether you offer
+     a white-label or custom TDF option.
+
+3.4 PLAN SPONSOR SERVICES AND FIDUCIARY SUPPORT
+
+Q23. Describe your plan sponsor portal. What self-service reporting, real-time
+     dashboards, and compliance alert capabilities are available?
+
+Q24. What fiduciary support services do you provide? Describe your support for
+     the Investment Policy Statement, fee benchmarking, and committee meeting
+     preparation.
+
+Q25. How do you support our obligations under ERISA 408(b)(2) and 404(a)(5)
+     participant fee disclosure?
+
+Q26. Describe your cybersecurity programme. Provide relevant certifications
+     (SOC 2 Type II, ISO 27001). What is your protocol for a participant data
+     breach?
+
+Q27. Describe your data analytics and insights capabilities for plan sponsors
+     — for example, participation rate trends, deferral rate analysis, and
+     leakage reporting.
+
+3.5 FEES AND PRICING
+
+Q28. Provide a fully unbundled fee schedule covering all recordkeeping,
+     administration, trust/custody, and participant service fees. Express fees
+     as per-participant per-year and/or basis points on assets.
+
+Q29. Describe any revenue sharing arrangements you receive from investment
+     managers, and exactly how those offsets are applied to reduce plan costs.
+
+Q30. What transition/conversion fees, if any, will you charge? Are any fees
+     waivable based on contract length or asset level?
+
+Q31. Provide your proposed fee guarantee period and any applicable CPI or
+     participant-count escalation provisions.
+
+Q32. Provide your best pricing for a three-year and a five-year contract term.
+
+3.6 TRANSITION AND IMPLEMENTATION
+
+Q33. Describe your blackout period policy. What is your target blackout window
+     for a plan of our asset size?
+
+Q34. How do you handle in-flight loans, outstanding distributions, and QDRO
+     cases during transition?
+
+Q35. Describe post-transition support. What dedicated resources will be assigned
+     to our account in Year 1?
+
+─────────────────────────────────────────────────────────────────────────────
+SECTION 4 — EVALUATION CRITERIA
+─────────────────────────────────────────────────────────────────────────────
+
+Proposals will be scored on the following weighted criteria:
+
+  30%  Participant experience, digital platform, and financial wellness tools
+  25%  Total all-in plan cost and fee transparency
+  20%  Technology, cybersecurity, and data quality / analytics
+  15%  Transition risk management and implementation track record
+  10%  References, firm financial stability, and client retention rate
+
+─────────────────────────────────────────────────────────────────────────────
+SECTION 5 — REQUIRED ATTACHMENTS
+─────────────────────────────────────────────────────────────────────────────
+
+Please include the following with your response:
+
+A.  Audited financial statements for your most recent two fiscal years
+B.  Most recent SOC 2 Type II report (or equivalent)
+C.  A sample plan sponsor service agreement
+D.  References from three clients with plans between $1.5B and $3B in assets
+E.  Most recent recordkeeping error rate and SLA compliance report
+F.  Transition timeline template for a plan of this size
+
+─────────────────────────────────────────────────────────────────────────────
+SECTION 6 — SUBMISSION INSTRUCTIONS
+─────────────────────────────────────────────────────────────────────────────
+
+•  Submit responses electronically in PDF format.
+•  Responses must be received by June 20, 2026 at 5:00 PM Central Time.
+•  Late submissions will not be considered.
+•  Finalists will be invited to an on-site presentation in Riverwoods, IL
+   during the week of July 14, 2026.
+•  Questions must be submitted in writing to Jennifer Walcott by May 22, 2026.
+   Responses will be circulated to all invited vendors.
+
+Discover Financial Services reserves the right to accept or reject any or all
+proposals, to waive informalities, and to accept the proposal deemed most
+advantageous to the Plan and its participants.
+
+─────────────────────────────────────────────────────────────────────────────
+END OF REQUEST FOR PROPOSAL
+─────────────────────────────────────────────────────────────────────────────
